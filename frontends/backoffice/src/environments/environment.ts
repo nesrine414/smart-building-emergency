@@ -14,7 +14,7 @@ export const environment = {
 
     issuer: 'https://iam.sbe-team.me/iam/api/oauth2',
 
-    discoveryUrl: '/iam/api/oauth2/.well-known/openid-configuration',
+    discoveryUrl: 'https://iam.sbe-team.me/iam/api/oauth2/.well-known/openid-configuration',
 
     redirectUri: 'https://admin.sbe-team.me/callback',
 

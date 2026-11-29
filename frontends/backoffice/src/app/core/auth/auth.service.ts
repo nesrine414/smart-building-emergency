@@ -107,6 +107,17 @@ export class AuthService {
       throw new Error('Web Crypto est indisponible. Utilisez HTTPS ou localhost.');
     }
 
+    // Le callback doit revenir sur la même origine que celle
+    // qui a créé la transaction PKCE.
+    const redirectUrl = new URL(environment.oidc.redirectUri);
+
+    if (redirectUrl.origin !== window.location.origin) {
+      throw new Error(
+        `Origine redirect_uri incorrecte : ${redirectUrl.origin}. ` +
+        `Origine actuelle : ${window.location.origin}`
+      );
+    }
+
     const discovery = await this.getDiscovery();
 
     const state = this.randomBase64Url(32);
@@ -180,6 +191,7 @@ export class AuthService {
       !transaction.codeVerifier ||
       transaction.state !== returnedState
     ) {
+      sessionStorage.removeItem(this.transactionKey);
       throw new Error('Validation state OAuth echouee.');
     }
 
@@ -189,6 +201,17 @@ export class AuthService {
       transaction.createdAt > Date.now()
     ) {
       throw new Error('Transaction PKCE expiree.');
+    }
+
+    // Le callback doit revenir sur la même origine que celle
+    // qui a créé la transaction PKCE.
+    const redirectUrl = new URL(environment.oidc.redirectUri);
+
+    if (redirectUrl.origin !== window.location.origin) {
+      throw new Error(
+        `Origine redirect_uri incorrecte : ${redirectUrl.origin}. ` +
+        `Origine actuelle : ${window.location.origin}`
+      );
     }
 
     const discovery = await this.getDiscovery();
@@ -310,7 +333,18 @@ export class AuthService {
     }
 
     try {
-      const discovery = await this.getDiscovery();
+      // Le callback doit revenir sur la même origine que celle
+    // qui a créé la transaction PKCE.
+    const redirectUrl = new URL(environment.oidc.redirectUri);
+
+    if (redirectUrl.origin !== window.location.origin) {
+      throw new Error(
+        `Origine redirect_uri incorrecte : ${redirectUrl.origin}. ` +
+        `Origine actuelle : ${window.location.origin}`
+      );
+    }
+
+    const discovery = await this.getDiscovery();
 
       const body = new URLSearchParams({
         grant_type: 'refresh_token',
@@ -433,6 +467,21 @@ export class AuthService {
       !discovery.jwks_uri
     ) {
       throw new Error('Configuration OpenID Connect incomplete.');
+    }
+
+    if (discovery.issuer !== environment.oidc.issuer) {
+      throw new Error('Issuer IAM inattendu.');
+    }
+
+    // Tous les endpoints IAM doivent utiliser HTTPS.
+    for (const endpoint of [
+      discovery.authorization_endpoint,
+      discovery.token_endpoint,
+      discovery.jwks_uri
+    ]) {
+      if (new URL(endpoint).protocol !== 'https:') {
+        throw new Error('Un endpoint IAM ne possède pas HTTPS.');
+      }
     }
 
     return discovery;

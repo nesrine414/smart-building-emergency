@@ -9,7 +9,7 @@ export const environment = {
   oidc: {
     clientId: 'sbe-front',
     issuer: 'https://iam.sbe-team.me/iam/api/oauth2',
-    discoveryUrl: '/iam/api/oauth2/.well-known/openid-configuration',
+    discoveryUrl: 'https://iam.sbe-team.me/iam/api/oauth2/.well-known/openid-configuration',
     redirectUri: 'https://www.sbe-team.me/callback',
     scope: 'openid profile'
   }
