@@ -120,10 +120,15 @@ class FakeWildFly:
                         return self._send(200, body.encode(), "application/json")
                     return self._send(404, b"Not Found")
                 if path.startswith("/api/"):
-                    if "api.war" in deployed:
-                        return self._send(200, json.dumps({"version": deployed["api.war"]}).encode(),
-                                          "application/json")
-                    return self._send(404, b"Not Found")
+                    if "api.war" not in deployed:
+                        return self._send(404, b"Not Found")
+                    if path == "/api/buildings":
+                        return self._send(401, b"Unauthorized")
+                    return self._send(
+                        200,
+                        json.dumps({"version": deployed["api.war"]}).encode(),
+                        "application/json",
+                    )
                 if host.startswith("admin."):
                     root = fake.web_root / "backoffice"
                 elif host.startswith("www.") or host in ("localhost", "127.0.0.1"):

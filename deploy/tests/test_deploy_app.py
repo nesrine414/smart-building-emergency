@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import time
 import sys
 import zipfile
 from pathlib import Path
@@ -81,6 +82,10 @@ class Env:
         self.summary = tmp / "summary.md"
         for d in (self.sbe, self.web / "frontoffice", self.web / "backoffice", self.bin):
             d.mkdir(parents=True, exist_ok=True)
+        for frontend in ("frontoffice", "backoffice"):
+            (self.web / frontend / "index.html").write_text(
+                "<!doctype html><title>test</title>\\n"
+            )
         (self.bin / "docker").write_text(FAKE_DOCKER)
         (self.bin / "docker").chmod(0o755)
         (self.sbe / ".env").write_text(f"PUBLIC_DOMAIN={DOMAIN}\nMONGO_ROOT_PASSWORD=ne-pas-lire\n")
@@ -116,10 +121,29 @@ class Env:
             "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost",
             "SBE_ROOT": str(self.sbe), "WEB_ROOT": str(self.web), "DEPLOYMENTS_DIR": str(self.deployments),
             "WILDFLY_HTTP": self.wf.url, "POLL": "0.1", "DEPLOY_TIMEOUT": "15", "SMOKE_TIMEOUT": "3",
+
             "SBE_ML_TIMEOUT": "3", "DOCKER_LOG": str(self.docker_log),
             "GITHUB_STEP_SUMMARY": str(self.summary),
             **extra,
         }
+        # FakeWildFly utilise HTTP : définir ces contrôles seulement si le domaine existe.
+        public_domain = ""
+        env_file = self.sbe / ".env"
+        if env_file.exists():
+            for item in env_file.read_text().splitlines():
+                if item.startswith("PUBLIC_DOMAIN="):
+                    public_domain = item.split("=", 1)[1].strip()
+                    break
+
+        if public_domain:
+            env["SMOKE_URLS"] = "\n".join([
+                f"{self.wf.url}/|www.sbe.test|SafeBuilding|200",
+                f"{self.wf.url}/|admin.sbe.test|AdminPwa|200",
+                f"{self.wf.url}/iam/api/oauth2/.well-known/openid-configuration|iam.sbe.test|issuer|200",
+                f"{self.wf.url}/api/td|api.sbe.test||200",
+                f"{self.wf.url}/api/buildings|api.sbe.test||401",
+            ])
+
         env.pop("GITHUB_ACTIONS", None)
         return subprocess.run(["bash", str(SCRIPT), *args], env=env, capture_output=True, text=True,
                               timeout=120)
@@ -225,6 +249,7 @@ def test_sbe_ml_unhealthy_retour(env):
 
 def test_commande_rollback(env):
     ok(env.deploy("A"))
+    time.sleep(1.1)  # Les releases utilisent un timestamp à la seconde.
     env.commit("B")
     ok(env.deploy("B"))
     proc = env.run("--rollback")
@@ -265,3 +290,99 @@ def test_garde_les_dernieres_versions(env):
         ok(env.deploy(label, env={"KEEP_RELEASES": "2"}))
     names = [p.name for p in env.releases()]
     assert len(names) == 2 and env.current() == names[-1]
+
+
+# ------------------------------------------------------------ diagnostic --hosts
+
+FAKE_CURL = """#!/bin/sh
+url=""
+for arg in "$@"; do
+    url="$arg"
+done
+
+printf '%s\\n' "$url" >> "$HOSTS_CURL_LOG"
+
+if [ -n "${HOSTS_FAIL_MATCH:-}" ]; then
+    case "$url" in
+        *"$HOSTS_FAIL_MATCH"*)
+            printf '%s' "${HOSTS_FAIL_CODE:-503}"
+            exit 0
+            ;;
+    esac
+fi
+
+printf '%s' "${HOSTS_HTTP_CODE:-200}"
+"""
+
+
+def prepare_fake_curl(env: Env) -> Path:
+    """Remplace curl par un faux client HTTP, sans réseau."""
+    curl = env.bin / "curl"
+    curl.write_text(FAKE_CURL)
+    curl.chmod(0o755)
+    return curl
+
+
+def test_hosts_diagnostic_reussit_sans_deploiement(env):
+    prepare_fake_curl(env)
+
+    proc = env.run("--hosts", HOSTS_CURL_LOG=str(env.tmp / "hosts-curl.log"),
+                   HOSTS_FAIL_MATCH="")
+
+    ok(proc)
+    assert "Front Office" in proc.stdout
+    assert "Back Office" in proc.stdout
+    assert "API" in proc.stdout
+    assert "IAM" in proc.stdout
+    assert "aucun problème détecté" in proc.stdout
+
+    calls = (env.tmp / "hosts-curl.log").read_text().splitlines()
+    assert len(calls) == 4
+    assert not (env.sbe / "releases").exists()
+    assert env.wf.deployed == {}
+
+
+def test_hosts_diagnostic_signale_endpoint_indisponible(env):
+    prepare_fake_curl(env)
+
+    proc = env.run("--hosts",
+                   HOSTS_CURL_LOG=str(env.tmp / "hosts-curl.log"),
+                   HOSTS_FAIL_MATCH="api.sbe-team.me",
+                   HOSTS_FAIL_CODE="503")
+
+    assert proc.returncode == 1
+    assert "API" in proc.stdout
+    assert "HTTP 503" in proc.stdout
+    assert "1 contrôle(s) en avertissement" in proc.stdout
+    assert not (env.sbe / "releases").exists()
+
+
+def test_hosts_diagnostic_signale_frontend_absent(env):
+    prepare_fake_curl(env)
+    shutil.rmtree(env.web / "frontoffice")
+
+    proc = env.run("--hosts",
+                   HOSTS_CURL_LOG=str(env.tmp / "hosts-curl.log"),
+                   HOSTS_FAIL_MATCH="")
+
+    assert proc.returncode == 1
+    assert "Front Office" in proc.stdout
+    assert "dossier ou index.html absent" in proc.stdout
+    assert "Back Office" in proc.stdout
+    assert not (env.sbe / "releases").exists()
+
+
+def test_hosts_diagnostic_ne_cree_pas_lock_ni_release(env):
+    prepare_fake_curl(env)
+
+    releases = env.sbe / "releases"
+    assert not releases.exists()
+
+    proc = env.run("--hosts",
+                   HOSTS_CURL_LOG=str(env.tmp / "hosts-curl.log"),
+                   HOSTS_FAIL_MATCH="")
+
+    ok(proc)
+    assert not releases.exists()
+    assert not (releases / ".lock").exists()
+    assert env.wf.deployed == {}
