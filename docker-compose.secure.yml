@@ -16,6 +16,8 @@ services:
       HIVEMQ_ALLOW_ALL_CLIENTS: "false"
       MQTT_KEYSTORE_PASSWORD: ${MQTT_KEYSTORE_PASSWORD:?MQTT_KEYSTORE_PASSWORD manque dans .env}
       JAVA_OPTS: "-Djdk.tls.rejectClientInitiatedRenegotiation=true"
+    tmpfs:
+      - /tmp:rw,exec,nosuid,size=128m
     volumes:
       - ./infra/mqtt/hivemq/${HIVEMQ_CONFIG:-config.xml}:/opt/hivemq/conf/config.xml:ro
       - ./infra/mqtt/certs/broker.jks:/opt/hivemq/certs/broker.jks:ro
