@@ -184,23 +184,43 @@ read_env_var() {
 default_smoke() {
   local d="$1"
   local n
+
+  # Les PWA sont servies statiquement par Nginx.
   for n in "${FRONTS_IN[@]}"; do
     case "$n" in
-      frontoffice) echo "${WILDFLY_HTTP}/|www.${d}|<html" ;;
-      backoffice) echo "${WILDFLY_HTTP}/|admin.${d}|<html" ;;
+      frontoffice)
+        echo "https://www.${d}/|www.${d}|SafeBuilding|200"
+        ;;
+      backoffice)
+        echo "https://admin.${d}/|admin.${d}|AdminPwa|200"
+        ;;
     esac
   done
+
+  # Déployer et vérifier l'IAM avant les contrôles API.
   for n in "${WARS[@]}"; do
-    if [[ "$(basename "$n")" == "iam.war" ]]; then
-      echo "${WILDFLY_HTTP}/iam/api/oauth2/.well-known/openid-configuration|iam.${d}|\"issuer\""
-    fi
+    case "$(basename "$n")" in
+      iam.war)
+        echo "https://iam.${d}/iam/api/oauth2/.well-known/openid-configuration|iam.${d}|issuer|200"
+        ;;
+      api.war)
+        echo "https://api.${d}/api/td|api.${d}||200"
+        echo "https://api.${d}/api/buildings|api.${d}||401"
+        ;;
+    esac
   done
 }
 
 SMOKE=()
 if [[ -n "$SMOKE_URLS" ]]; then
-  # Entrées séparées par des espaces ou des retours à la ligne : URL|Host|texte attendu
-  mapfile -t SMOKE < <(tr -s ' \t' '\n' <<<"$SMOKE_URLS" | sed '/^$/d')
+  # Une entrée par ligne : URL|Host|texte attendu|code HTTP.
+  # Les espaces à l'intérieur du texte attendu sont conservés.
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line#"${line%%[![:space:]]*}"}"
+    line="${line%"${line##*[![:space:]]}"}"
+    [[ -z "$line" || "$line" == \#* ]] && continue
+    SMOKE+=("$line")
+  done <<<"$SMOKE_URLS"
 else
   PUBLIC_DOMAIN="$(read_env_var PUBLIC_DOMAIN)"
   [[ -n "$PUBLIC_DOMAIN" ]] || die "PUBLIC_DOMAIN vide dans $ENV_FILE (ou définir SMOKE_URLS dans ${SBE_ROOT}/deploy.env)"
@@ -230,16 +250,159 @@ for i in "${!WARS[@]}"; do WARS[i]="$ARTIFACTS/wars/$(basename "${WARS[i]}")"; d
 
 # ---------------------------------------------------------------- briques
 swap_dir() {
-  # Remplace $2 par une copie de $1 en deux renommages (coupure de quelques millisecondes).
-  # Pas de lien symbolique : le gestionnaire de fichiers d'Undertow ne les suit pas par défaut.
   local src="$1" dst="$2"
-  rm -rf "${dst}.new" "${dst}.old"
-  cp -R "$src" "${dst}.new"
-  chmod -R u=rwX,go=rX "${dst}.new"
-  if [[ -e "$dst" ]]; then mv "$dst" "${dst}.old"; fi
-  mv "${dst}.new" "$dst"
-  rm -rf "${dst}.old"
+  local parent new retired rel_id
+
+  [[ -d "$src" ]] || {
+    log "ERREUR : source PWA absente : $src"
+    return 1
+  }
+
+  parent="$(dirname "$dst")"
+  rel_id="$(basename "$REL")"
+  new="${dst}.new"
+  retired="${dst}.retired-${rel_id}"
+
+  [[ -d "$parent" && -w "$parent" ]] || {
+    log "ERREUR : parent PWA inaccessible : $parent"
+    return 1
+  }
+
+  [[ ! -e "$retired" && ! -L "$retired" ]] || {
+    log "ERREUR : ancienne PWA déjà conservée : $retired"
+    return 1
+  }
+
+  if [[ -e "$new" || -L "$new" ]]; then
+    rm -rf -- "$new" || return 1
+  fi
+
+  cp -R -- "$src" "$new" || {
+    log "ERREUR : copie de la nouvelle PWA impossible"
+    rm -rf -- "$new" || true
+    return 1
+  }
+
+  chmod -R u=rwX,go=rX "$new" || {
+    log "ERREUR : permissions du staging impossibles"
+    rm -rf -- "$new" || true
+    return 1
+  }
+
+  if [[ -e "$dst" || -L "$dst" ]]; then
+    mv -- "$dst" "$retired" || {
+      log "ERREUR : déplacement local de l'ancienne PWA impossible"
+      rm -rf -- "$new" || true
+      return 1
+    }
+  fi
+
+  if ! mv -- "$new" "$dst"; then
+    log "ERREUR : publication de la nouvelle PWA impossible"
+
+    if [[ -e "$retired" || -L "$retired" ]]; then
+      if [[ ! -e "$dst" && ! -L "$dst" ]]; then
+        mv -- "$retired" "$dst" ||
+          log "ATTENTION : restauration immédiate impossible : $retired"
+      fi
+    fi
+
+    rm -rf -- "$new" || true
+    return 1
+  fi
+
+  log "PWA publiée : $dst"
+
+  if [[ -e "$retired" || -L "$retired" ]]; then
+    log "Ancienne PWA conservée : $retired"
+  fi
 }
+
+
+
+restore_dir() {
+  local dst="$1"
+  local base parent snapshot staging retired rel_id
+
+  parent="$(dirname "$dst")"
+  base="$(basename "$dst")"
+  rel_id="$(basename "$REL")"
+
+  snapshot="$REL/before/$base"
+  staging="${dst}.restore-${rel_id}"
+  retired="${dst}.rollback-${rel_id}"
+
+  [[ -d "$parent" && -w "$parent" ]] || {
+    log "ERREUR : parent PWA inaccessible : $parent"
+    return 1
+  }
+
+  [[ ! -e "$retired" && ! -L "$retired" ]] || {
+    log "ERREUR : dossier de retour arrière déjà présent : $retired"
+    return 1
+  }
+
+  if [[ -d "$snapshot" ]]; then
+    if [[ -e "$staging" || -L "$staging" ]]; then
+      rm -rf -- "$staging" || return 1
+    fi
+
+    mkdir -p -- "$staging" || return 1
+
+    cp -R -- "$snapshot/." "$staging/" || {
+      log "ERREUR : copie de la sauvegarde impossible : $snapshot"
+      return 1
+    }
+
+    chmod -R u=rwX,go=rX "$staging" || {
+      log "ERREUR : permissions de restauration impossibles"
+      rm -rf -- "$staging" || true
+      return 1
+    }
+
+    if [[ -e "$dst" || -L "$dst" ]]; then
+      mv -- "$dst" "$retired" || {
+        log "ERREUR : impossible de mettre la PWA actuelle en retrait"
+        rm -rf -- "$staging" || true
+        return 1
+      }
+    fi
+
+    if ! mv -- "$staging" "$dst"; then
+      log "ERREUR : restauration de la sauvegarde impossible"
+
+      if [[ -e "$retired" || -L "$retired" ]]; then
+        if [[ ! -e "$dst" && ! -L "$dst" ]]; then
+          mv -- "$retired" "$dst" ||
+            log "ATTENTION : restauration de la version remplacée impossible"
+        fi
+      fi
+
+      rm -rf -- "$staging" || true
+      return 1
+    fi
+
+    log "PWA restaurée depuis : $snapshot"
+
+    if [[ -e "$retired" || -L "$retired" ]]; then
+      log "Version remplacée conservée : $retired"
+    fi
+
+  else
+    if [[ -e "$dst" || -L "$dst" ]]; then
+      mv -- "$dst" "$retired" || {
+        log "ERREUR : impossible de retirer la PWA sans sauvegarde"
+        return 1
+      }
+
+      log "PWA retirée : aucune version précédente sauvegardée"
+      log "Version retirée conservée : $retired"
+    else
+      log "Aucune PWA précédente à restaurer : $dst"
+    fi
+  fi
+}
+
 
 put_war() {
   # Dépose un WAR pour le scanner de WildFly : copie sous un nom qu'il ignore, renommage (atomique),
@@ -275,20 +438,101 @@ wait_war() {
   return 1
 }
 
+
+remove_war() {
+  # Retire un WAR et attend la confirmation de désinstallation du scanner WildFly.
+  local name="$1" d="$DEPLOYMENTS_DIR"
+  local was_deployed=0 deadline
+
+  [[ -f "$d/$name.deployed" ]] && was_deployed=1
+
+  # Supprimer les anciens marqueurs pour ne pas confondre un état antérieur
+  # avec la confirmation de cette opération.
+  rm -f -- \
+    "$d/$name.undeployed" \
+    "$d/$name.failed" \
+    "$d/$name.dodeploy" \
+    "$d/$name.skipdeploy" || return 1
+
+  rm -f -- "$d/$name" || {
+    log "Impossible de retirer l'archive WAR : $d/$name"
+    return 1
+  }
+
+  # Si WildFly avait confirmé le déploiement, attendre .undeployed.
+  deadline=$((SECONDS + DEPLOY_TIMEOUT))
+  while (( SECONDS < deadline )); do
+    if [[ -f "$d/$name.failed" ]]; then
+      log "WildFly signale une erreur pendant le retrait de $name :"
+      sed 's/^/    /' "$d/$name.failed" | head -n 20
+      return 1
+    fi
+
+    if (( was_deployed )); then
+      if [[ -f "$d/$name.undeployed" \
+            && ! -e "$d/$name.deployed" \
+            && ! -e "$d/$name.isundeploying" \
+            && ! -e "$d/$name.isdeploying" ]]; then
+        log "WildFly confirme la désinstallation de $name"
+        return 0
+      fi
+    else
+      if [[ ! -e "$d/$name.deployed" \
+            && ! -e "$d/$name.isundeploying" \
+            && ! -e "$d/$name.isdeploying" \
+            && ! -e "$d/$name" ]]; then
+        log "$name absent de WildFly"
+        return 0
+      fi
+    fi
+
+    sleep "$POLL"
+  done
+
+  log "Délai dépassé : WildFly n'a pas confirmé la désinstallation de $name après ${DEPLOY_TIMEOUT} s"
+  return 1
+}
+
 compose() { bash "$REPO_DIR/deploy/compose.sh" "$@"; }
 
 smoke_one() {
-  local url host expect body
-  IFS='|' read -r url host expect <<<"$1"
-  body="$(mktemp)"
-  local args=(-fsS -m 10 --noproxy "127.0.0.1,localhost" -o "$body")
-  [[ -z "$host" ]] || args+=(-H "Host: $host")
-  if curl "${args[@]}" "$url" 2>/dev/null && { [[ -z "$expect" ]] || grep -qiF -- "$expect" "$body"; }; then
-    rm -f "$body"
-    return 0
+  # Format : URL|Host|texte_attendu|code_HTTP_attendu
+  # Le code HTTP est facultatif ; par défaut, toute réponse 2xx est acceptée.
+  local url host expect expected_status body actual_status
+  IFS='|' read -r url host expect expected_status <<<"$1"
+
+  body="$(mktemp)" || return 1
+  local args=(-sS -m 10 --noproxy "127.0.0.1,localhost" -o "$body" -w "%{http_code}")
+  # Force les tests HTTPS locaux à passer par le Nginx de cette machine.
+  if [[ "$url" == https://* && -n "$host" ]]; then
+    args+=(--resolve "${host}:443:127.0.0.1")
   fi
+  [[ -z "$host" ]] || args+=(-H "Host: $host")
+
+  if ! actual_status="$(curl "${args[@]}" "$url" 2>/dev/null)"; then
+    rm -f "$body"
+    return 1
+  fi
+
+  if [[ -n "$expected_status" ]]; then
+    [[ "$actual_status" == "$expected_status" ]] || {
+      rm -f "$body"
+      return 1
+    }
+  else
+    [[ "$actual_status" =~ ^2[0-9][0-9]$ ]] || {
+      rm -f "$body"
+      return 1
+    }
+  fi
+
+  if [[ -n "$expect" ]] && ! grep -qiF -- "$expect" "$body"; then
+    rm -f "$body"
+    return 1
+  fi
+
   rm -f "$body"
-  return 1
+  return 0
 }
 
 smoke_all() {
@@ -359,7 +603,7 @@ rollback() {
   for f in "${FRONTS[@]}"; do
     [[ -f "$REL/state/front-$f" ]] || continue
     if [[ -d "$REL/before/$f" ]]; then
-      swap_dir "$REL/before/$f" "$WEB_ROOT/$f" && log "  $f restauré" || ok=0
+      restore_dir "$WEB_ROOT/$f" || ok=0
     else
       rm -rf "${WEB_ROOT:?}/$f" && mkdir -p "$WEB_ROOT/$f" || ok=0
     fi
@@ -374,8 +618,8 @@ rollback() {
         ok=0
       fi
     else
-      # Pas de version précédente : on retire le WAR (le scanner le désinstalle).
-      rm -f "${DEPLOYMENTS_DIR:?}/$name" "${DEPLOYMENTS_DIR}/$name.dodeploy" && log "  $name retiré" || ok=0
+      # Pas de version précédente : attendre la désinstallation confirmée par WildFly.
+      remove_war "$name" && log "  $name retiré" || ok=0
     fi
   done
   if ((ok)) && ((${#SMOKE[@]} > 0)); then
