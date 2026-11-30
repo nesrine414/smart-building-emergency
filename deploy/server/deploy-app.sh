@@ -74,11 +74,82 @@ while [[ $# -gt 0 ]]; do
     --no-git) NO_GIT=1; shift ;;
     --rollback) MODE="rollback"; shift ;;
     --list) MODE="list"; shift ;;
+    --hosts) MODE="hosts"; shift ;;
     -h|--help) usage 0 ;;
     -*) echo "Option inconnue : $1" >&2; usage 2 ;;
     *) ARTIFACTS="$1"; shift ;;
   esac
 done
+
+# ---------------------------------------------------------------- diagnostic des virtual hosts
+if [[ "$MODE" == "hosts" ]]; then
+  [[ -z "$ARTIFACTS" && -z "$SHA" && "$NO_GIT" -eq 0 ]] || {
+    echo "ERREUR : --hosts ne peut pas être combiné avec des arguments de déploiement." >&2
+    exit 2
+  }
+
+  command -v curl >/dev/null 2>&1 || {
+    echo "ERREUR : curl est requis pour --hosts." >&2
+    exit 1
+  }
+
+  printf '\n=== SBE HOSTS DIAGNOSTIC ===\n'
+  printf 'Date UTC : %s\n' "$(date -u '+%Y-%m-%d %H:%M:%S')"
+  printf 'Serveur  : %s\n\n' "$(hostname)"
+
+  errors=0
+
+  check_dir() {
+    local label="$1" path="$2"
+    if [[ -d "$path" && -f "$path/index.html" ]]; then
+      printf '[OK]   %-14s %s\n' "$label" "$path"
+    else
+      printf '[WARN] %-14s dossier ou index.html absent : %s\n' "$label" "$path"
+      errors=$((errors + 1))
+    fi
+  }
+
+  check_url() {
+    local label="$1" url="$2" expected="$3"
+    local actual
+    actual="$(curl -k -sS -o /dev/null -w '%{http_code}' \
+      --connect-timeout 5 --max-time 12 "$url" 2>/dev/null || true)"
+    if [[ "$actual" == "$expected" ]]; then
+      printf '[OK]   %-14s HTTP %s  %s\n' "$label" "$actual" "$url"
+    else
+      printf '[WARN] %-14s attendu HTTP %s, obtenu HTTP %s  %s\n' \
+        "$label" "$expected" "${actual:-000}" "$url"
+      errors=$((errors + 1))
+    fi
+  }
+
+  echo "--- 1. Frontend Nginx ---"
+  check_dir "Front Office" "${WEB_ROOT}/frontoffice"
+  check_dir "Back Office"  "${WEB_ROOT}/backoffice"
+
+  echo
+  echo "--- 2. Configuration Undertow historique ---"
+  echo "[INFO] Les fichiers default-host-prod.properties et admin-host-prod.properties"
+  echo "       appartiennent à l'ancien mode de publication des frontends par Undertow."
+  echo "       La topologie active utilise Nginx pour les deux PWA."
+  echo "       Ces fichiers ne sont pas appliqués par deploy-app.sh."
+  echo
+  echo "--- 3. Routage HTTP public ---"
+  check_url "Front Office" "https://www.sbe-team.me/" "200"
+  check_url "Back Office"  "https://admin.sbe-team.me/" "200"
+  check_url "API"          "https://api.sbe-team.me/api/td" "200"
+  check_url "IAM"          "https://iam.sbe-team.me/iam/api/oauth2/.well-known/openid-configuration" "200"
+
+  echo
+  echo "--- Résultat ---"
+  if (( errors == 0 )); then
+    echo "Diagnostic terminé : aucun problème détecté par ces contrôles."
+    exit 0
+  else
+    echo "Diagnostic terminé : ${errors} contrôle(s) en avertissement."
+    exit 1
+  fi
+fi
 
 release_dirs() {
   # Dossiers de versions, du plus ancien au plus récent (le nom commence par la date UTC).
