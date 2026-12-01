@@ -61,7 +61,17 @@ def make_artifacts(base: Path, version: str, sha: str, broken_api: bool = False,
     make_war(out / "wars" / "api.war", version, broken=broken_api)
     for front in ("frontoffice", "backoffice"):
         (out / front / "assets").mkdir(parents=True)
-        html = front_html if front_html is not None else f"<!doctype html><html><body>{front} {version}</body></html>"
+
+        if front_html is not None:
+            html = front_html
+        else:
+            marker = "SafeBuilding" if front == "frontoffice" else "AdminPwa"
+            html = (
+                f"<!doctype html><html><body>"
+                f"{marker} {front} {version}"
+                f"</body></html>"
+            )
+
         (out / front / "index.html").write_text(html)
         (out / front / "assets" / "app.js").write_text(f"// {version}")
     (out / "BUILD_INFO").write_text(f"sha={sha}\nref=main\nrun=1\n")
