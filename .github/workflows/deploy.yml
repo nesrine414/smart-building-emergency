@@ -44,7 +44,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontends/*/package-lock.json
       - name: WAR (mvn package, tests JUnit de main compris)
-        run: mvn -B -ntp package
+        run: mvn -B -ntp -f middleware/pom.xml package
       - name: PWA et assemblage
         run: bash deploy/ci/build-artifacts.sh "$RUNNER_TEMP/sbe-app"
       - uses: actions/upload-artifact@v7

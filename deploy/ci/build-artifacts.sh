@@ -33,7 +33,7 @@ for module in iam api; do
   for candidate in "$ROOT/middleware/$module/target/$module.war" "$ROOT/$module/target/$module.war"; do
     if [[ -f "$candidate" ]]; then war="$candidate"; break; fi
   done
-  [[ -n "$war" ]] || die "$module.war introuvable dans middleware/$module/target : lancer d'abord mvn -B -ntp package"
+  [[ -n "$war" ]] || die "$module.war introuvable dans middleware/$module/target : lancer d'abord mvn -B -ntp -f middleware/pom.xml package"
   cp "$war" "$OUT/wars/"
   echo "WAR   $module.war ($(du -h "$war" | cut -f1))"
 done
