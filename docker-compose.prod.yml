@@ -23,6 +23,9 @@ services:
     # Sans limite, le cache WiredTiger prend la moitié de (RAM - 1 Go), soit 3,5 Go sur 8 Go.
     command: ["--wiredTigerCacheSizeGB", "0.5"]
     mem_limit: 1g
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
 
   hivemq:
     ports: !override
@@ -36,6 +39,11 @@ services:
     image: sbe-ml:local
     container_name: smart-building-sbe-ml
     restart: unless-stopped
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
     # UID et GID de l'utilisateur sbe du serveur (exportés par deploy/compose.sh) : les modèles
     # écrits par train.py lui appartiennent.
     user: "${SBE_UID:-1000}:${SBE_GID:-1000}"
