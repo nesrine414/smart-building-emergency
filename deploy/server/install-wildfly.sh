@@ -14,7 +14,7 @@
 #   standalone/deployments en wildfly:sbe 2775 : le runner (sbe) y dépose les WAR (deploy-app.sh)
 #   /opt/sbe/secrets (root:wildfly 0750) pour la clé OIDC, hors du dépôt
 #   /opt/sbe/wildfly-app.env (600) : modèle des variables de l'IAM, à remplir par la personne 2
-#   service wildfly.service activé, à l'écoute sur 127.0.0.1:8080 (et 9990 pour jboss-cli)
+#   service wildfly.service activé, prêt à servir 80/443 après application des scripts Undertow
 # Ensuite (personne 2) : scripts jboss-cli de deploy/wildfly-config avec les *-prod.properties.
 set -euo pipefail
 
@@ -94,6 +94,21 @@ ls -ld "$dep"
 
 log "4/6 Secrets et variables de l'application"
 install -d -o root -g "$WILDFLY_USER" -m 0750 "$SBE_ROOT/secrets"
+https_env="$SBE_ROOT/wildfly-https.env"
+if [[ -f "$https_env" ]]; then
+  chown root:root "$https_env"
+  chmod 0600 "$https_env"
+else
+  umask 077
+  printf 'WILDFLY_HTTPS_KEYSTORE_PASSWORD=%s\n' "$(openssl rand -hex 32)" >"$https_env"
+  umask 022
+  chown root:root "$https_env"
+  chmod 0600 "$https_env"
+fi
+if [[ -f "$SBE_ROOT/secrets/wildfly-https.p12" ]]; then
+  chown root:"$WILDFLY_USER" "$SBE_ROOT/secrets/wildfly-https.p12"
+  chmod 0640 "$SBE_ROOT/secrets/wildfly-https.p12"
+fi
 app_env="$SBE_ROOT/wildfly-app.env"
 if [[ -f "$app_env" ]]; then
   echo "$app_env existe : conservé"
@@ -130,7 +145,7 @@ echo "WildFly répond."
 
 cat <<EOF
 
-WildFly $WILDFLY_VERSION en service (utilisateur $WILDFLY_USER, 127.0.0.1:8080).
+WildFly $WILDFLY_VERSION en service (utilisateur $WILDFLY_USER, binding global ; HTTP/HTTPS 80/443 après CLI).
   État et journaux : sudo systemctl status wildfly ; sudo journalctl -u wildfly -f
   Déploiements     : $dep ($WILDFLY_USER:$SBE_USER, 2775), alimenté par le pipeline
   À faire (personne 2) :

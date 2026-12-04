@@ -7,7 +7,7 @@
 #
 # Le script peut être relancé sans danger (chaque étape vérifie si elle est déjà faite).
 # Il installe : Docker Engine + Compose, JDK 21 (WildFly et keytool), Python 3 + venv, Git,
-# Nginx, certbot ; crée l'utilisateur sbe (même clé SSH que ubuntu), /opt/sbe, /opt/sbe/releases,
+# certbot ; crée l'utilisateur sbe (même clé SSH que ubuntu), /opt/sbe, /opt/sbe/releases,
 # /var/opt/wildfly/www/root et www/admin (étape 5), 4 Go de swap ;
 # ferme la connexion SSH par mot de passe ; active les mises à jour de sécurité automatiques ;
 # configure le pare-feu ufw (22, 80, 443, 8883).
@@ -41,7 +41,7 @@ log "1/8 Paquets de base"
 apt-get update -q
 apt-get install -y -q ca-certificates curl gnupg git unzip jq \
   openjdk-21-jdk-headless python3 python3-venv python3-pip \
-  nginx certbot python3-certbot-nginx ufw unattended-upgrades
+  certbot openssl ufw unattended-upgrades
 
 log "2/8 Docker Engine et Compose (dépôt officiel de Docker)"
 if ! command -v docker >/dev/null 2>&1; then
@@ -118,17 +118,30 @@ ufw allow 8883/tcp >/dev/null
 ufw --force enable >/dev/null
 ufw status verbose
 
-log "8/8 Nginx démarré (sa configuration est la tâche de la personne 3)"
-systemctl enable --now nginx
-# Étape 6 : recharger Nginx après chaque renouvellement Let's Encrypt (sinon l'ancien certificat
-# reste servi jusqu'à expiration). Le hook est copié dans /tmp avec ce script.
+log "8/8 HTTPS directement sur WildFly (Nginx désactivé)"
+if systemctl cat nginx.service >/dev/null 2>&1; then
+  systemctl disable --now nginx
+fi
+rm -f /etc/letsencrypt/renewal-hooks/deploy/sbe-reload-nginx.sh
+# Certbot standalone doit pouvoir réserver le port 80. WildFly est arrêté uniquement pendant
+# la phase HTTP-01 de renouvellement puis redémarré par le hook deploy.
 HOOK_SRC="$(dirname "$(readlink -f "$0")")/certbot-deploy-hook.sh"
 if [[ -f "$HOOK_SRC" ]]; then
   install -d -m 0755 /etc/letsencrypt/renewal-hooks/deploy
-  install -m 0755 "$HOOK_SRC" /etc/letsencrypt/renewal-hooks/deploy/sbe-reload-nginx.sh
-  echo "Hook certbot installé : /etc/letsencrypt/renewal-hooks/deploy/sbe-reload-nginx.sh"
+  install -m 0755 "$HOOK_SRC" /etc/letsencrypt/renewal-hooks/deploy/sbe-wildfly-keystore.sh
+  echo "Hook certbot installé : /etc/letsencrypt/renewal-hooks/deploy/sbe-wildfly-keystore.sh"
 else
   echo "ATTENTION : certbot-deploy-hook.sh absent à côté de ce script : hook de renouvellement non installé"
+fi
+HOOK_PRE_SRC="$(dirname "$(readlink -f "$0")")/certbot-pre-hook.sh"
+HOOK_POST_SRC="$(dirname "$(readlink -f "$0")")/certbot-post-hook.sh"
+if [[ -f "$HOOK_PRE_SRC" && -f "$HOOK_POST_SRC" ]]; then
+  install -d -m 0755 /etc/letsencrypt/renewal-hooks/pre /etc/letsencrypt/renewal-hooks/post
+  install -m 0755 "$HOOK_PRE_SRC" /etc/letsencrypt/renewal-hooks/pre/sbe-stop-wildfly.sh
+  install -m 0755 "$HOOK_POST_SRC" /etc/letsencrypt/renewal-hooks/post/sbe-start-wildfly.sh
+  echo "Hooks Certbot pre/post installés pour libérer le port 80 pendant HTTP-01."
+else
+  echo "ATTENTION : hooks pre/post Certbot absents ; renouvellement standalone à configurer manuellement."
 fi
 
 cat <<EOF
@@ -140,7 +153,8 @@ Serveur prêt.
   Java         : $(java -version 2>&1 | head -n 1)
   Docker       : $(docker --version)
 
-Étape suivante (en tant que ${SBE_USER}) : deploy/server/deploy-broker-ml.sh (voir deploy/README.md),
-WildFly en service : sudo bash deploy/server/install-wildfly.sh (deploy/MISE-EN-PRODUCTION.md),
+  Étape suivante (en tant que ${SBE_USER}) : deploy/server/deploy-broker-ml.sh (voir deploy/README.md),
+  obtenir le certificat HTTPS avec Certbot standalone avant d'appliquer les scripts Undertow,
+  WildFly en service : sudo bash deploy/server/install-wildfly.sh (deploy/README.md),
 puis le runner du pipeline : sudo bash deploy/server/install-runner.sh <URL du dépôt> (deploy/CI-CD.md).
 EOF

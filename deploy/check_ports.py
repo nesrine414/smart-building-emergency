@@ -5,7 +5,7 @@ Contrôle, depuis l'extérieur, les noms et les ports du serveur en ligne (étap
 
     python deploy/check_ports.py sbe-supcom.me
 
-1. Les cinq noms (www, admin, api, iam, mqtt) pointent tous vers la même IP.
+1. Le domaine apex et les cinq noms (www, admin, api, iam, mqtt) pointent tous vers la même IP.
 2. Les ports 80, 443 et 8883 répondent.
 3. Les ports internes sont fermés : 1883 (MQTT en clair), 8000 (WebSocket HiveMQ), 8080 et 9990
    (WildFly), 27017 (MongoDB), 11434 (Ollama).
@@ -18,7 +18,7 @@ import argparse
 import socket
 import sys
 
-NAMES = ("www", "admin", "api", "iam", "mqtt")
+NAMES = ("", "www", "admin", "api", "iam", "mqtt")
 MUST_BE_OPEN = (80, 443, 8883)
 MUST_BE_CLOSED = (1883, 8000, 8080, 9990, 27017, 11434)
 INFO_ONLY = (22,)
@@ -59,12 +59,12 @@ def run(args):
         print(f"1. Noms du domaine {args.domain}")
         found = {}
         for prefix in NAMES:
-            name = f"{prefix}.{args.domain}"
+            name = args.domain if not prefix else f"{prefix}.{args.domain}"
             ips = resolve(name)
             found[name] = ips
             check(bool(ips), f"{name:<28} -> {', '.join(ips) or 'introuvable'}")
         distinct = {ip for ips in found.values() for ip in ips}
-        check(len(distinct) == 1, "les cinq noms pointent vers la même IP"
+        check(len(distinct) == 1, "l'apex et les cinq sous-domaines pointent vers la même IP"
               + ("" if len(distinct) == 1 else f" (trouvé : {', '.join(sorted(distinct)) or 'aucune'})"))
         if not distinct:
             print("\nAucune IP : vérifie les enregistrements A chez Namecheap (propagation jusqu'à 48 h).")

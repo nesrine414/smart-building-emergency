@@ -31,7 +31,7 @@ RELEASES_DIR="${RELEASES_DIR:-${SBE_ROOT}/releases}"
 WILDFLY_HOME="${WILDFLY_HOME:-/opt/wildfly}"
 DEPLOYMENTS_DIR="${DEPLOYMENTS_DIR:-${WILDFLY_HOME}/standalone/deployments}"
 WEB_ROOT="${WEB_ROOT:-/var/opt/wildfly}"
-WILDFLY_HTTP="${WILDFLY_HTTP:-http://127.0.0.1:8080}"
+FRONT_ROOT="${FRONT_ROOT:-${WEB_ROOT}/www}"
 GIT_REMOTE="${GIT_REMOTE:-origin}"
 KEEP_RELEASES="${KEEP_RELEASES:-5}"
 DEPLOY_TIMEOUT="${DEPLOY_TIMEOUT:-300}"   # secondes par WAR
@@ -42,6 +42,14 @@ POLL="${POLL:-2}"
 SMOKE_URLS="${SMOKE_URLS:-}"              # vide : contrôles par défaut (voir default_smoke)
 FRONTS=(frontoffice backoffice)
 WAR_ORDER=(iam.war api.war)               # l'IAM d'abord : l'API lit son JWKS
+
+front_dest() {
+  case "$1" in
+    frontoffice) printf '%s\n' "${FRONT_ROOT}/root" ;;
+    backoffice) printf '%s\n' "${FRONT_ROOT}/admin" ;;
+    *) return 1 ;;
+  esac
+}
 
 MODE="deploy"
 SHA=""
@@ -123,16 +131,13 @@ if [[ "$MODE" == "hosts" ]]; then
     fi
   }
 
-  echo "--- 1. Frontend Nginx ---"
-  check_dir "Front Office" "${WEB_ROOT}/frontoffice"
-  check_dir "Back Office"  "${WEB_ROOT}/backoffice"
+  echo "--- 1. Frontends Undertow ---"
+  check_dir "Front Office" "${FRONT_ROOT}/root"
+  check_dir "Back Office"  "${FRONT_ROOT}/admin"
 
   echo
-  echo "--- 2. Configuration Undertow historique ---"
-  echo "[INFO] Les fichiers default-host-prod.properties et admin-host-prod.properties"
-  echo "       appartiennent à l'ancien mode de publication des frontends par Undertow."
-  echo "       La topologie active utilise Nginx pour les deux PWA."
-  echo "       Ces fichiers ne sont pas appliqués par deploy-app.sh."
+  echo "--- 2. Racines statiques Undertow ---"
+  echo "[INFO] www.sbe-team.me -> ${FRONT_ROOT}/root ; admin.sbe-team.me -> ${FRONT_ROOT}/admin."
   echo
   echo "--- 3. Routage HTTP public ---"
   check_url "Front Office" "https://www.sbe-team.me/" "200"
@@ -244,7 +249,7 @@ if [[ ${#WARS[@]} -gt 0 ]]; then
   [[ -w "$DEPLOYMENTS_DIR" ]] || die "$DEPLOYMENTS_DIR non modifiable par $(id -un) (voir deploy/CI-CD.md, « Droits »)"
 fi
 if [[ ${#FRONTS_IN[@]} -gt 0 ]]; then
-  [[ -d "$WEB_ROOT" && -w "$WEB_ROOT" ]] || die "$WEB_ROOT absent ou non modifiable par $(id -un) (bootstrap.sh le crée)"
+  [[ -d "$FRONT_ROOT" && -w "$FRONT_ROOT" ]] || die "$FRONT_ROOT absent ou non modifiable par $(id -un) (bootstrap.sh le crée)"
 fi
 
 read_env_var() {
@@ -256,7 +261,7 @@ default_smoke() {
   local d="$1"
   local n
 
-  # Les PWA sont servies statiquement par Nginx.
+  # Les PWA sont servies statiquement par Undertow/WildFly.
   for n in "${FRONTS_IN[@]}"; do
     case "$n" in
       frontoffice)
@@ -393,13 +398,14 @@ swap_dir() {
 
 restore_dir() {
   local dst="$1"
+  local snapshot_name="${2:-$(basename "$1")}";
   local base parent snapshot staging retired rel_id
 
   parent="$(dirname "$dst")"
   base="$(basename "$dst")"
   rel_id="$(basename "$REL")"
 
-  snapshot="$REL/before/$base"
+  snapshot="$REL/before/$snapshot_name"
   staging="${dst}.restore-${rel_id}"
   retired="${dst}.rollback-${rel_id}"
 
@@ -574,7 +580,7 @@ smoke_one() {
 
   body="$(mktemp)" || return 1
   local args=(-sS -m 10 --noproxy "127.0.0.1,localhost" -o "$body" -w "%{http_code}")
-  # Force les tests HTTPS locaux à passer par le Nginx de cette machine.
+  # Force les tests HTTPS locaux à passer directement par WildFly.
   if [[ "$url" == https://* && -n "$host" ]]; then
     args+=(--resolve "${host}:443:127.0.0.1")
   fi
@@ -662,7 +668,7 @@ summary() {
 }
 
 rollback() {
-  local ok=1 f w name old
+  local ok=1 f w name old dst
   log "Retour à la version précédente"
   if [[ -f "$REL/state/git-moved" ]]; then
     old="$(cat "$REL/before/git-head")"
@@ -673,10 +679,11 @@ rollback() {
   fi
   for f in "${FRONTS[@]}"; do
     [[ -f "$REL/state/front-$f" ]] || continue
+    dst="$(front_dest "$f")"
     if [[ -d "$REL/before/$f" ]]; then
-      restore_dir "$WEB_ROOT/$f" || ok=0
+      restore_dir "$dst" "$f" || ok=0
     else
-      rm -rf "${WEB_ROOT:?}/$f" && mkdir -p "$WEB_ROOT/$f" || ok=0
+      rm -rf "$dst" && mkdir -p "$dst" || ok=0
     fi
   done
   for w in "${WARS[@]}"; do
@@ -739,7 +746,8 @@ if [[ "$NO_GIT" -eq 0 ]]; then
   git -C "$REPO_DIR" rev-parse HEAD >"$REL/before/git-head"
 fi
 for f in "${FRONTS_IN[@]}"; do
-  if [[ -d "$WEB_ROOT/$f" ]]; then cp -R "$WEB_ROOT/$f" "$REL/before/$f"; fi
+  dst="$(front_dest "$f")"
+  if [[ -d "$dst" ]]; then cp -R "$dst" "$REL/before/$f"; fi
 done
 for w in "${WARS[@]}"; do
   name="$(basename "$w")"
@@ -790,8 +798,9 @@ fi
 log "3/5 PWA : ${FRONTS_IN[*]:-aucune}"
 for f in "${FRONTS_IN[@]}"; do
   touch "$REL/state/front-$f"
-  swap_dir "$ARTIFACTS/$f" "$WEB_ROOT/$f"
-  log "  $WEB_ROOT/$f remplacé"
+  dst="$(front_dest "$f")"
+  swap_dir "$ARTIFACTS/$f" "$dst"
+  log "  $dst remplacé"
 done
 
 # ---------------------------------------------------------------- 4. WAR

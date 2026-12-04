@@ -6,7 +6,7 @@ Ce dossier met en ligne la partie de la personne 1 sur un serveur AWS : le socle
 
 | Fichier | Où le lancer | Rôle |
 | --- | --- | --- |
-| `server/bootstrap.sh` | serveur, en root, une fois | Docker, JDK 21, Python, Nginx, certbot, utilisateur `sbe`, swap, SSH par clé, ufw |
+| `server/bootstrap.sh` | serveur, en root, une fois | Docker, JDK 21, Python, Certbot, utilisateur `sbe`, swap, SSH par clé, ufw ; désactive Nginx |
 | `server/deploy-broker-ml.sh` | serveur, en `sbe` | Extension RBAC, certificats avec `mqtt.<domaine>`, comptes, modèle, démarrage, contrôle |
 | `compose.sh` | serveur | `docker compose` avec les trois fichiers (`docker-compose.yml`, `.secure.yml`, `.prod.yml`) |
 | `fetch-ca.ps1` / `.sh` | votre PC | Copie le `ca.pem` du serveur dans `infra/mqtt/certs-serveur/` et affiche son empreinte |
@@ -16,7 +16,7 @@ Ce dossier met en ligne la partie de la personne 1 sur un serveur AWS : le socle
 | `server/install-runner.sh` | serveur, avec sudo, une fois | Runner GitHub Actions `sbe-server` du pipeline (étape 5) |
 | `server/add-ssh-key.sh` | serveur, avec sudo | Accès SSH d'une personne avec sa propre clé ; `--list`, `--remove` (étape 6) |
 | `server/install-wildfly.sh` + `server/wildfly.service` | serveur, avec sudo, une fois | WildFly en service systemd, utilisateur `wildfly`, dossier de déploiement partagé avec le pipeline (étape 6) |
-| `server/certbot-deploy-hook.sh` | installé par `bootstrap.sh` | Recharge Nginx après chaque renouvellement Let's Encrypt (étape 6) |
+| `server/certbot-deploy-hook.sh` | installé par `bootstrap.sh` | Convertit le certificat renouvelé en PKCS#12 et redémarre WildFly |
 | `audit_securite.py` | votre PC | Audit TLS : HSTS, chaîne TLS-CA, redirection 80, CAA, broker MQTT ; rapport Markdown (étape 6) |
 | `server/deploy-app.sh` | serveur, par le pipeline | Mise en ligne des WAR et des PWA, contrôles, retour arrière (étape 5) |
 | `ci/build-artifacts.sh` | machines de GitHub | Assemble `api.war`, `iam.war` et les builds Angular (étape 5) |
@@ -50,8 +50,9 @@ dans [`CI-CD.md`](CI-CD.md).
 
 1. Réserver le domaine `.me` avec l'offre du GitHub Student Developer Pack.
 2. **Domain List > Manage > Advanced DNS** : supprimer les enregistrements de parking (`CNAME www`,
-   `URL Redirect @`), puis ajouter cinq **A Record**, valeur = l'Elastic IP, TTL 5 min :
-   `www`, `admin`, `api`, `iam`, `mqtt`.
+   `URL Redirect @`), puis ajouter six **A Record**, valeur = l'Elastic IP, TTL 5 min : `@`,
+   `www`, `admin`, `api`, `iam`, `mqtt`. L'enregistrement `@` est requis pour le domaine apex
+   et HSTS Preload.
 3. Au moins 48 heures avant la soutenance. Vérifier : `nslookup mqtt.<domaine>`.
 
 ## 3. Préparer le serveur (une fois)
@@ -122,14 +123,70 @@ powershell -ExecutionPolicy Bypass -File infra\mqtt\tls-report.ps1  # rapport HT
 - **Nouveau modèle** : `bash deploy/compose.sh run --rm sbe-ml python train.py --notes "..."`, puis
   `bash deploy/compose.sh restart sbe-ml`.
 
-## Pour les personnes 2 et 3
+## HTTPS directement sur WildFly (sans Nginx)
+
+Le serveur public est WildFly/Undertow : ports 80 et 443, certificat Let's Encrypt au format
+PKCS#12, TLS 1.2/1.3 et redirection HTTP→HTTPS. Le service tourne sous `wildfly` (non-root) avec
+`CAP_NET_BIND_SERVICE`; le port de gestion 9990 reste lié à localhost. `bootstrap.sh` désactive
+Nginx s'il est installé et installe les hooks Certbot pre/post pour libérer le port 80 pendant le
+challenge HTTP-01 standalone.
+
+Sur un serveur déjà configuré avec l'authenticator Nginx, reconfigurer chaque lineage existante
+vers Certbot standalone avant le prochain renouvellement (le nom du certificat est visible dans
+`/etc/letsencrypt/renewal/`) : `sudo certbot reconfigure --cert-name <nom-du-certificat> --authenticator standalone`.
+Sur Certbot plus ancien sans `reconfigure`, réémettre avec `certbot certonly --standalone` en
+réutilisant le même `--cert-name` après avoir vérifié l'impact sur le quota Let's Encrypt.
+
+Après avoir fait pointer les A records `sbe-team.me`, `www`, `admin`, `api`, `iam` et `mqtt` vers
+l'IP publique, exécuter une fois en root (remplacer l'adresse e-mail) :
+
+```bash
+sudo certbot certonly --standalone --preferred-challenges http \
+   --agree-tos --no-eff-email -m <adresse-e-mail> \
+   -d sbe-team.me -d www.sbe-team.me -d admin.sbe-team.me \
+   -d api.sbe-team.me -d iam.sbe-team.me -d mqtt.sbe-team.me
+```
+
+Le hook crée `/opt/sbe/secrets/wildfly-https.p12` et le secret dans
+`/opt/sbe/wildfly-https.env` (root-only). Puis installer WildFly, qui reprend les permissions
+du keystore. À chaque renouvellement, Certbot arrête WildFly pour le challenge HTTP-01, le hook
+reconstruit le PKCS#12 à partir de `fullchain.pem` et `privkey.pem`, puis le service redémarre.
+
+Appliquer ensuite les scripts CLI en se connectant à WildFly avec le compte d'administration :
+
+1. `default-host.cli` avec `default-host-prod.properties` (configure les bindings 80/443, Elytron,
+    HTTPS/TLS 1.2/1.3 et HSTS `max-age=63072000; includeSubDomains; preload`).
+2. `add-host.cli` avec `admin-host-prod.properties` (alias et racine de la PWA d'administration).
+3. `add-api.cli` avec `api-host-prod.properties`, puis avec `iam-host-prod.properties`.
+
+Par exemple, depuis la racine du dépôt, après installation du certificat et démarrage de WildFly :
+
+```bash
+W=/opt/wildfly/bin/jboss-cli.sh
+sudo -u wildfly "$W" --connect --properties=deploy/wildfly-config/default-host-prod.properties --file=deploy/wildfly-config/default-host.cli
+sudo -u wildfly "$W" --connect --properties=deploy/wildfly-config/admin-host-prod.properties --file=deploy/wildfly-config/add-host.cli
+sudo -u wildfly "$W" --connect --properties=deploy/wildfly-config/api-host-prod.properties --file=deploy/wildfly-config/add-api.cli
+sudo -u wildfly "$W" --connect --properties=deploy/wildfly-config/iam-host-prod.properties --file=deploy/wildfly-config/add-api.cli
+```
+
+Le déploiement CI/CD publie les PWA dans `/var/opt/wildfly/www/root` et `/var/opt/wildfly/www/admin`,
+que les deux virtual hosts Undertow servent directement. Il déploie les WAR `iam.war` et `api.war`
+comme auparavant. Vérifier les quatre hôtes en HTTPS et la redirection HTTP avant la mise en service.
+
+**HSTS Preload** : l'en-tête `preload` ne soumet pas automatiquement le domaine à la liste des
+navigateurs. Après validation HTTPS de tous les sous-domaines, soumettre `sbe-team.me` sur
+`hstspreload.org` et vérifier son statut. `includeSubDomains` engage tous les sous-domaines actuels
+et futurs à fonctionner en HTTPS.
+
+## Configuration WildFly / application
 
 - **WildFly (personne 2)** : ajouter `EnvironmentFile=/opt/sbe/wildfly-mqtt.env` au service systemd
   (URL `ssl://localhost:8883`, compte `sbe-backend`, truststore). MongoDB :
   `mongodb://<MONGO_ROOT_USER>:<MONGO_ROOT_PASSWORD>@localhost:27017/?authSource=admin`.
   Le compte MongoDB n'est créé qu'avec un volume vide : sur un serveur neuf, c'est le cas.
-- **Nginx (personne 3)** : Nginx et certbot sont installés et démarrés par `bootstrap.sh` ; leur
-  configuration reste à faire. Le port 8883 ne passe pas par Nginx.
+- **TLS (coordination avec Inès)** : partager l'émission initiale du certificat, l'application des
+   quatre scripts CLI et le test public. Le port MQTT 8883 reste séparé et ne passe ni par Nginx ni
+   par Undertow.
 
 ## Vérifié avant livraison
 

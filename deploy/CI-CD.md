@@ -32,12 +32,12 @@ manuel ───────┘   Tests Python (pytest) ────┴─> Buil
 3. **Déploiement**, seulement pour `main` (jamais pour une pull request), sur le serveur lui-même :
    `deploy-app.sh` copie la version dans `/opt/sbe/releases/<date>-<commit>/`, photographie ce qui
    est en ligne, avance le dépôt du serveur au commit, reconstruit `sbe-ml` si `iot/mlops/` ou un
-   fichier compose a changé, remplace les PWA dans `/var/opt/wildfly/frontoffice` et `backoffice`,
+  fichier compose a changé, remplace les PWA dans `/var/opt/wildfly/www/root` et `www/admin`,
    dépose `iam.war` puis `api.war` dans le dossier du scanner de WildFly et attend `.deployed`.
 4. **Contrôles** (jusqu'à 2 minutes) : `www` et `admin` répondent par leur `index.html`, la découverte
-   OIDC de l'IAM répond (`"issuer"`), `sbe-ml` est `healthy`. Les contrôles passent par
-   `http://127.0.0.1:8080` avec le bon en-tête `Host` : ils vérifient WildFly lui-même, même avant
-   les certificats Let's Encrypt. En cas d'échec : retour automatique (section 5).
+  OIDC de l'IAM répond (`"issuer"`), `sbe-ml` est `healthy`. Les contrôles HTTPS résolvent chaque
+  hôte vers `127.0.0.1:443` : ils vérifient directement WildFly/Undertow. En cas d'échec : retour
+  automatique (section 5).
 
 Deux déploiements ne se chevauchent jamais (groupe `deploy-sbe-server` et verrou `flock`).
 
@@ -55,7 +55,7 @@ reste écrite dans `docs/CONTRIBUTING.md` et s'applique à la main.
 **c. Serveur** (en `ubuntu`, puis en `sbe`) :
 
 ```bash
-# Dossiers de l'étape 5 (/opt/sbe/releases, /var/opt/wildfly/frontoffice et backoffice) :
+# Dossiers de l'étape 5 (/opt/sbe/releases, /var/opt/wildfly/www/root et www/admin) :
 # relancer bootstrap.sh suffit, il ne refait que ce qui manque.
 sudo bash /opt/sbe/smart-building-emergency/deploy/server/bootstrap.sh
 
@@ -74,7 +74,7 @@ sudo chgrp sbe /opt/wildfly/standalone/deployments
 sudo chmod 2775 /opt/wildfly/standalone/deployments
 ```
 
-WildFly doit pouvoir **lire** `/var/opt/wildfly/*` (droits 755, déjà mis par `bootstrap.sh`).
+WildFly doit pouvoir **lire** `/var/opt/wildfly/www/*` (droits 755, déjà mis par `bootstrap.sh`).
 Si `api.war` ou `iam.war` a été déployé à la main par `jboss-cli` (`deploy …`), le retirer une fois
 (`undeploy api.war`) : sinon le scanner tombe sur un doublon et le déploiement échoue.
 WildFly installé ailleurs que `/opt/wildfly` : `WILDFLY_HOME=…` dans `/opt/sbe/deploy.env`.
@@ -108,17 +108,15 @@ Aucun secret dans ce fichier (il est lu par `deploy-app.sh`, pas par Docker). Ex
 ```bash
 WILDFLY_HOME=/opt/wildfly
 # Contrôles HTTP : entrées « URL|Host|texte attendu », séparées par des espaces.
-# Vide = www, admin et la découverte OIDC sur 127.0.0.1:8080 (domaine lu dans /opt/sbe/.env).
-# Tant que l'IAM n'a pas sa découverte OIDC, garder seulement les PWA :
-SMOKE_URLS="http://127.0.0.1:8080/|www.sbe-team.me|<html http://127.0.0.1:8080/|admin.sbe-team.me|<html"
-# Une fois Let's Encrypt en place, on peut ajouter le chemin public complet :
-# SMOKE_URLS="$SMOKE_URLS https://www.sbe-team.me/||<html"
+# Vide = www, admin et la découverte OIDC sur HTTPS local (domaine lu dans /opt/sbe/.env).
+# Tant que Let's Encrypt et les virtual hosts ne sont pas configurés, garder le déploiement désactivé.
 ```
 
 | Variable | Défaut | Rôle |
 | --- | --- | --- |
 | `WILDFLY_HOME` / `DEPLOYMENTS_DIR` | `/opt/wildfly` / `…/standalone/deployments` | Dossier du scanner |
-| `WEB_ROOT` | `/var/opt/wildfly` | Dossier des deux PWA |
+| `WEB_ROOT` | `/var/opt/wildfly` | Racine parente Undertow; PWA sous `www/root` et `www/admin` |
+| `FRONT_ROOT` | `/var/opt/wildfly/www` | Répertoire des racines statiques Undertow |
 | `SMOKE_URLS` | (www, admin, découverte OIDC) | Contrôles HTTP après déploiement |
 | `CHECK_SBE_ML` | `auto` | `1` : `sbe-ml` healthy obligatoire ; `0` : pas contrôlé |
 | `DEPLOY_TIMEOUT` / `SMOKE_TIMEOUT` / `SBE_ML_TIMEOUT` | 300 / 120 / 180 s | Délais |
@@ -182,7 +180,7 @@ git switch main && git pull && git revert --no-edit HEAD && git push   # (par un
 | `ne suit pas … pas d'avance rapide` | Historique de `main` réécrit (`push --force`) : à éviter ; sinon `git reset --hard origin/main` sur le serveur |
 | `WildFly refuse api.war` | Le journal donne l'erreur de WildFly ; détails dans `standalone/log/server.log` |
 | `pas de marqueur .deployed` | WildFly arrêté, ou scanner désactivé dans `standalone.xml` |
-| `ÉCHEC http://127.0.0.1:8080/…` | Hôte virtuel Undertow (personne 2), ou `SMOKE_URLS` à ajuster (section 3) |
+| `ÉCHEC https://www.…` | Certificat, listener HTTPS / virtual host Undertow (voir `deploy/README.md`) |
 | `npm ci … package-lock.json … in sync` | Lancer `npm install` dans la PWA concernée et pousser le `package-lock.json` |
 
 ## 8. Vérifié avant livraison

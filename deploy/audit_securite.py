@@ -190,7 +190,7 @@ def audit(domain: str, *, connect_ip: str | None = None, cafile: str | None = No
         if not probe.ok:
             hint = ""
             if "local issuer" in probe.error:
-                hint = " → chaîne incomplète : Nginx doit utiliser fullchain.pem (pas cert.pem)"
+                hint = " → chaîne incomplète : WildFly doit charger le PKCS#12 issu de fullchain.pem"
             add("Web", host, "Certificat et chaîne complète (TLS-CA)", "ÉCHEC", probe.error + hint)
         else:
             chain = f", {probe.chain_len} certificats envoyés" if probe.chain_len else ""
@@ -219,9 +219,9 @@ def audit(domain: str, *, connect_ip: str | None = None, cafile: str | None = No
                 values = value.split("\n")
                 max_age, subs = parse_hsts(values[0])
                 ok = max_age is not None and max_age >= HSTS_MIN
-                if len(values) > 1:                     # plan : « une seule fois » (Nginx seulement)
+                if len(values) > 1:
                     add("Web", host, "HSTS", "ÉCHEC",
-                        f"en-tête envoyé {len(values)} fois (Nginx et WildFly ?) : " + " | ".join(values))
+                        f"en-tête envoyé {len(values)} fois : " + " | ".join(values))
                 else:
                     add("Web", host, "HSTS", "OK" if ok else "ÉCHEC",
                         f"{value}" + ("" if ok else f" (max-age d'au moins {HSTS_MIN} attendu)")
