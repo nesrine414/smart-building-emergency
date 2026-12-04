@@ -18,7 +18,7 @@
 # Ensuite (personne 2) : scripts jboss-cli de deploy/wildfly-config avec les *-prod.properties.
 set -euo pipefail
 
-WILDFLY_VERSION="${WILDFLY_VERSION:-42.0.0.Final}"
+WILDFLY_VERSION="${WILDFLY_VERSION:-42.0.1.Final}"
 WILDFLY_TARBALL="${WILDFLY_TARBALL:-}"
 WILDFLY_USER="${WILDFLY_USER:-wildfly}"
 SBE_USER="${SBE_USER:-sbe}"
