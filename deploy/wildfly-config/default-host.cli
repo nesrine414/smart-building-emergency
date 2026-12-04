@@ -1,5 +1,5 @@
-// Pré-requis : /opt/sbe/secrets/wildfly-https.p12 créé par certbot-deploy-hook.sh.
-// Le mot de passe est transmis par /opt/sbe/wildfly-https.env (EnvironmentFile systemd).
+# Pré-requis : /opt/sbe/secrets/wildfly-https.p12 créé par certbot-deploy-hook.sh.
+# Le mot de passe est transmis par /opt/sbe/wildfly-https.env (EnvironmentFile systemd).
 /socket-binding-group=standard-sockets/socket-binding=http:write-attribute(name=port,value=80)
 /socket-binding-group=standard-sockets/socket-binding=https:write-attribute(name=port,value=443)
 if (outcome != success) of /subsystem=elytron/key-store=wildfly-https:read-resource
