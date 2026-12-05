@@ -62,6 +62,18 @@ SENSOR_PREFIX = {
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CAFILE = REPO_ROOT / "infra" / "mqtt" / "certs" / "ca.pem"
 DEVICE_ACCOUNT = "sbe-device"
+ACCOUNT_PASSWORD_ENV = {
+    "sbe-device": "MQTT_DEVICE_PASSWORD",
+    "pi-etage-1": "MQTT_PI_ETAGE_1_PASSWORD",
+    "pi-etage-2": "MQTT_PI_ETAGE_2_PASSWORD",
+    "pi-etage-3": "MQTT_PI_ETAGE_3_PASSWORD",
+}
+
+EDGE_ACCOUNT_ROOMS = {
+    "pi-etage-1": "101",
+    "pi-etage-2": "201",
+    "pi-etage-3": "301",
+}
 
 # Nombre de cycles pour passer progressivement à une valeur d'alerte.
 RAMP_STEPS = 30
@@ -107,12 +119,16 @@ ACTUATOR_LABELS = {
 
 
 def on_connect(client, userdata, flags, reason_code, properties):
-    """S'abonne aux commandes lorsque la connexion est acceptée."""
+    """S'abonne uniquement aux commandes des salles autorisées."""
     userdata["connack"] = reason_code
 
     if not reason_code.is_failure:
         building = userdata["building"]
-        client.subscribe(f"smartbuilding/{building}/+/cmd", qos=1)
+
+        for room_id in userdata["rooms"]:
+            topic = f"smartbuilding/{building}/{room_id}/cmd"
+            client.subscribe(topic, qos=1)
+            print(f"  Abonnement MQTT : {topic}")
 
     userdata["connected"].set()
 
@@ -246,6 +262,11 @@ def parse_args():
         default=None,
         help=f"compte MQTT (défaut : {DEVICE_ACCOUNT} si un mot de passe est disponible)",
     )
+    parser.add_argument(
+    "--client-id",
+    default=None,
+    help="identifiant MQTT du client (généré automatiquement si absent)",
+    )
 
     parser.add_argument(
         "--password",
@@ -303,13 +324,14 @@ def parse_args():
     if args.port is None:
         args.port = 8883 if args.tls else 1883
 
-    if args.password is None:
-        args.password = os.environ.get("MQTT_DEVICE_PASSWORD") or None
-
-    if args.username is None and args.password:
+    if args.username is None:
         args.username = DEVICE_ACCOUNT
 
-    return args
+    if args.password is None:
+        password_env = ACCOUNT_PASSWORD_ENV.get(args.username)
+        if password_env:
+            args.password = os.environ.get(password_env) or None
+        return args
 
 
 def connect(client, args):
@@ -399,7 +421,13 @@ def main():
 
     if not rooms:
         sys.exit("Erreur : il faut au moins une salle dans --rooms.")
+    expected_room = EDGE_ACCOUNT_ROOMS.get(args.username)
 
+    if expected_room and rooms != [expected_room]:
+        sys.exit(
+            f"Le compte {args.username} est limité à la salle "
+            f"{expected_room}. Utilise --rooms {expected_room}."
+        )
     if args.interval <= 0:
         sys.exit("Erreur : --interval doit être strictement positif.")
 
@@ -412,16 +440,18 @@ def main():
             "dans le fichier .env à la racine du projet."
         )
 
-    if args.username != DEVICE_ACCOUNT:
+    if args.username not in ACCOUNT_PASSWORD_ENV:
         sys.exit(
-            f"Le simulateur doit utiliser le compte {DEVICE_ACCOUNT}."
+            f"Compte MQTT non autorisé : {args.username}. "
+            f"Comptes autorisés : {', '.join(ACCOUNT_PASSWORD_ENV)}."
         )
 
     client = mqtt.Client(
         mqtt.CallbackAPIVersion.VERSION2,
-        client_id=f"sbe-simulator-{random.randint(1000, 9999)}",
+        client_id=args.client_id or f"sbe-simulator-{random.randint(1000, 9999)}",
         userdata={
             "building": args.building,
+            "rooms": [f"room-{room}" for room in rooms],
             "connected": threading.Event(),
             "connack": None,
         },
