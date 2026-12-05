@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "C:\Users\iness\Desktop\smart-building-emergency\iot\simulator\simulator.py", line 543, in <module>
+    main()
+    ~~~~^^
+  File "C:\Users\iness\Desktop\smart-building-emergency\iot\simulator\simulator.py", line 513, in main
+    result.wait_for_publish(timeout=5)
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+  File "C:\Users\iness\Desktop\smart-building-emergency\.venv\Lib\site-packages\paho\mqtt\client.py", line 534, in wait_for_publish
+    raise RuntimeError(f'Message publish failed: {error_string(self.rc)}')
+RuntimeError: Message publish failed: The client is not currently connected.

@@ -1,0 +1,15 @@
+
+# WildFly 42.0.1 - Update existing Elytron HTTPS resources
+
+batch
+
+/subsystem=elytron/key-store=wildfly-https:write-attribute(name=path,value=/opt/sbe/secrets/wildfly-https.p12)
+
+/subsystem=elytron/key-store=wildfly-https:write-attribute(name=credential-reference,value={clear-text="${env.WILDFLY_HTTPS_KEYSTORE_PASSWORD}"})
+
+/subsystem=elytron/key-manager=wildfly-https:write-attribute(name=credential-reference,value={clear-text="${env.WILDFLY_HTTPS_KEYSTORE_PASSWORD}"})
+
+/subsystem=elytron/server-ssl-context=wildfly-https:write-attribute(name=protocols,value=["TLSv1.2","TLSv1.3"])
+
+run-batch
+reload

@@ -14,6 +14,7 @@ $ErrorActionPreference = "Stop"
 
 $Root = Split-Path -Parent $PSScriptRoot
 $Simulator = Join-Path $Root "iot\simulator\simulator.py"
+$Python = Join-Path $Root ".venv\Scripts\python.exe"
 $CaFile = Join-Path $Root "infra\mqtt\certs-serveur\ca.pem"
 $EnvFile = Join-Path $Root ".env"
 $LogDir = Join-Path $Root "logs\multi-edge"
@@ -38,8 +39,13 @@ if ($env:MQTT_BROKER_PUBLIC_HOST) {
     $BrokerHost = $env:MQTT_BROKER_PUBLIC_HOST
 }
 
+# Vérifier les prérequis
 if (!(Test-Path $Simulator)) {
     throw "Simulateur introuvable : $Simulator"
+}
+
+if (!(Test-Path $Python)) {
+    throw "Python venv introuvable : $Python"
 }
 
 if (!(Test-Path $CaFile)) {
@@ -60,7 +66,12 @@ foreach ($Edge in $Edges) {
     $Stdout = Join-Path $LogDir "$($Edge.Account).log"
     $Stderr = Join-Path $LogDir "$($Edge.Account).error.log"
 
+    # Réinitialiser les logs de cette exécution
+    Set-Content -Path $Stdout -Value "" -Encoding utf8
+    Set-Content -Path $Stderr -Value "" -Encoding utf8
+
     $Arguments = @(
+        "-u",
         $Simulator,
         "--host", $BrokerHost,
         "--tls",
@@ -73,11 +84,8 @@ foreach ($Edge in $Edges) {
         "--count", "$Count"
     )
 
-    Write-Host "`nThree processes started."
-    Write-Host "Logs: $LogDir"
-
     $Process = Start-Process `
-        -FilePath "python" `
+        -FilePath $Python `
         -ArgumentList $Arguments `
         -WorkingDirectory $Root `
         -RedirectStandardOutput $Stdout `
@@ -87,7 +95,9 @@ foreach ($Edge in $Edges) {
     $Processes += $Process
 }
 
-Write-Host "`nTrois processus lancés."
+Write-Host "`nTrois processus Edge lancés."
+Write-Host "Broker : $BrokerHost"
+Write-Host "Scénario : $Scenario"
 Write-Host "Logs : $LogDir"
 
 $Processes | Select-Object Id, ProcessName

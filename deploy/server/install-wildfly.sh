@@ -18,7 +18,7 @@
 # Ensuite (personne 2) : scripts jboss-cli de deploy/wildfly-config avec les *-prod.properties.
 set -euo pipefail
 
-WILDFLY_VERSION="${WILDFLY_VERSION:-42.0.0.Final}"
+WILDFLY_VERSION="${WILDFLY_VERSION:-42.0.1.Final}"
 WILDFLY_TARBALL="${WILDFLY_TARBALL:-}"
 WILDFLY_USER="${WILDFLY_USER:-wildfly}"
 SBE_USER="${SBE_USER:-sbe}"
@@ -63,10 +63,14 @@ else
     echo "Téléchargement : $url"
     curl -fsSL -o "$tmp/wildfly.tar.gz" "$url" || die "téléchargement impossible (version $WILDFLY_VERSION ?)"
     if curl -fsSL -o "$tmp/sum" "$url.sha1" 2>/dev/null; then
-      expected="$(awk '{ print $1 }' "$tmp/sum")"
-      actual="$(sha1sum "$tmp/wildfly.tar.gz" | cut -d' ' -f1)"
-      [[ "$expected" == "$actual" ]] || die "empreinte SHA-1 différente de celle publiée : archive rejetée"
-      echo "Empreinte publiée vérifiée."
+      expected="c481c58b9e090fa34e3e06ebe5fea56b8dd2793fc7afc76757818b5e01a6cdc5"
+      actual="$(sha256sum "$tmp/wildfly.tar.gz" | awk '{print $1}')"
+
+      if [[ "$actual" != "$expected" ]]; then
+        die "SHA-256 invalide pour WildFly $WILDFLY_VERSION : archive rejetée"
+      fi
+
+      echo "SHA-256 officiel vérifié."
     else
       echo "ATTENTION : pas d'empreinte publiée trouvée. SHA-256 : $(sha256sum "$tmp/wildfly.tar.gz" | cut -d' ' -f1)"
     fi

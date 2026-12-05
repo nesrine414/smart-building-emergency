@@ -5,9 +5,10 @@
 #     scp -i cle.pem deploy/server/bootstrap.sh deploy/server/certbot-deploy-hook.sh ubuntu@<IP>:/tmp/
 #     ssh -i cle.pem ubuntu@<IP> "sudo bash /tmp/bootstrap.sh"
 #
-# Le script peut être relancé sans danger (chaque étape vérifie si elle est déjà faite).
-# Il installe : Docker Engine + Compose, JDK 21 (WildFly et keytool), Python 3 + venv, Git,
-# Nginx, certbot ; crée l'utilisateur sbe (même clé SSH que ubuntu), /opt/sbe, /opt/sbe/releases,
+# Le script est partiellement idempotent : certaines étapes peuvent être relancées,
+# mais son exécution sur un serveur existant nécessite une vérification préalable.
+# installe : Docker Engine + Compose, JDK 21 (WildFly et keytool), Python 3 + venv, Git,
+# Certbot et OpenSSL ;
 # /var/opt/wildfly/www/root et www/admin (étape 5), 4 Go de swap ;
 # ferme la connexion SSH par mot de passe ; active les mises à jour de sécurité automatiques ;
 # configure le pare-feu ufw (22, 80, 443, 8883).
@@ -41,7 +42,7 @@ log "1/8 Paquets de base"
 apt-get update -q
 apt-get install -y -q ca-certificates curl gnupg git unzip jq \
   openjdk-21-jdk-headless python3 python3-venv python3-pip \
-  nginx certbot python3-certbot-nginx ufw unattended-upgrades
+  openssl certbot ufw unattended-upgrades
 
 log "2/8 Docker Engine et Compose (dépôt officiel de Docker)"
 if ! command -v docker >/dev/null 2>&1; then
@@ -118,18 +119,21 @@ ufw allow 8883/tcp >/dev/null
 ufw --force enable >/dev/null
 ufw status verbose
 
-log "8/8 Nginx démarré (sa configuration est la tâche de la personne 3)"
-systemctl enable --now nginx
-# Étape 6 : recharger Nginx après chaque renouvellement Let's Encrypt (sinon l'ancien certificat
-# reste servi jusqu'à expiration). Le hook est copié dans /tmp avec ce script.
+
+log "8/8 Hook Certbot pour WildFly"
 HOOK_SRC="$(dirname "$(readlink -f "$0")")/certbot-deploy-hook.sh"
+HOOK_DEST="/etc/letsencrypt/renewal-hooks/deploy/sbe-wildfly-deploy.sh"
+
 if [[ -f "$HOOK_SRC" ]]; then
-  install -d -m 0755 /etc/letsencrypt/renewal-hooks/deploy
-  install -m 0755 "$HOOK_SRC" /etc/letsencrypt/renewal-hooks/deploy/sbe-reload-nginx.sh
-  echo "Hook certbot installé : /etc/letsencrypt/renewal-hooks/deploy/sbe-reload-nginx.sh"
+  install -d -o root -g root -m 0755 /etc/letsencrypt/renewal-hooks/deploy
+  install -o root -g root -m 0750 "$HOOK_SRC" "$HOOK_DEST"
+  echo "Hook Certbot installé : $HOOK_DEST"
 else
-  echo "ATTENTION : certbot-deploy-hook.sh absent à côté de ce script : hook de renouvellement non installé"
+  echo "ATTENTION : certbot-deploy-hook.sh absent à côté de bootstrap.sh"
 fi
+
+systemctl disable --now nginx 2>/dev/null || true
+
 
 cat <<EOF
 
