@@ -467,7 +467,7 @@
           <div>
             <span class="section-eyebrow">REAL-TIME NOTIFICATIONS</span>
             <h2>Recent Alerts</h2>
-            <p>Latest dangerous sensor measurements</p>
+            <p>Latest measurements above the detection thresholds (gas, smoke, temperature)</p>
           </div>
 
           <span class="alert-counter">
@@ -487,7 +487,7 @@
 </div>
 
               <div class="alert-information">
-                <strong>High gas concentration detected</strong>
+                <strong>{{ alertTitle(alert) }}</strong>
 
                 <span>
                   {{ readingLocation(alert) }} ·
@@ -650,7 +650,7 @@
                 <option [value]="edge">{{ edge }}</option>
               }
               @if (hasUnknownEdge(readings)) {
-                <option [value]="UNKNOWN_EDGE_FILTER">Unknown source (legacy)</option>
+                <option [value]="UNKNOWN_EDGE_FILTER">Source not declared</option>
               }
             </select>
           </label>
@@ -698,7 +698,7 @@
                   </td>
 
                   <td>
-                    <strong [class.gas-alert]="isGasAlert(reading)">
+                    <strong [class.gas-alert]="isReadingAlert(reading)">
                       {{ reading.value }} {{ reading.unit }}
                     </strong>
                   </td>
@@ -720,7 +720,7 @@
                   </td>
 
                   <td>
-                    @if (isGasAlert(reading)) {
+                    @if (isReadingAlert(reading)) {
                       <span class="status-badge danger">
                         High alert
                       </span>

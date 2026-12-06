@@ -35,7 +35,8 @@ import {
   isStale,
   latestByKey,
   mergeHistory as mergeReadingHistory,
-  readingKey
+  readingKey,
+  isAlertReading,
 } from '../core/realtime/realtime-utils';
 
 /** Taille de l'historique affiché (identique à GET /api/readings?limit=50). */
@@ -256,15 +257,15 @@ export class Dashboard implements AfterViewInit, OnDestroy {
 
     // Seules les mesures du bâtiment affiché comptent : deux bâtiments peuvent
     // posséder une salle de même identifiant.
-    const hasGasAlert = this.getLatestReadingsBySensor(
+    const hasReadingAlert = this.getLatestReadingsBySensor(
       this.currentReadings
     ).some(reading =>
       reading.roomId === roomId &&
       this.inCurrentBuilding(reading) &&
-      this.isGasAlert(reading)
+      this.isReadingAlert(reading)
     );
 
-    return hasActiveIncident || hasGasAlert;
+    return hasActiveIncident || hasReadingAlert;
   }
 
   getRoomIncidents(roomId: string): Incident[] {
@@ -635,11 +636,21 @@ export class Dashboard implements AfterViewInit, OnDestroy {
   }
 
   // ==============================
-  // GAS ALERTS
+  // ALERTES PAR MESURE
   // ==============================
 
-  isGasAlert(reading: SensorReading): boolean {
-    return reading.type === 'GAS' && reading.value > 1000;
+  /** Mesure au-delà du seuil du moteur de détection (GAS > 1000 ppm, SMOKE > 300 ppm, TEMPERATURE > 45 °C). */
+  isReadingAlert(reading: SensorReading): boolean {
+    return isAlertReading(reading);
+  }
+
+  alertTitle(reading: SensorReading): string {
+    switch (reading.type) {
+      case 'GAS': return 'High gas concentration detected';
+      case 'SMOKE': return 'Smoke above alert threshold';
+      case 'TEMPERATURE': return 'Temperature above alert threshold';
+      default: return 'Abnormal measurement';
+    }
   }
 
   /** Capteur muet depuis plus de STALE_READING_MS (Edge déconnecté ?) : valeur affichée mais signalée. */
@@ -649,13 +660,13 @@ export class Dashboard implements AfterViewInit, OnDestroy {
 
   countAlerts(readings: SensorReading[]): number {
     return this.getLatestReadingsBySensor(readings).filter(
-      reading => this.isGasAlert(reading)
+      reading => this.isReadingAlert(reading)
     ).length;
   }
 
   getLatestAlerts(readings: SensorReading[]): SensorReading[] {
     return this.getLatestReadingsBySensor(readings).filter(
-      reading => this.isGasAlert(reading)
+      reading => this.isReadingAlert(reading)
     );
   }
 

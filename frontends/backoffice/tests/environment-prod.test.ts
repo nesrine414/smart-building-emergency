@@ -28,11 +28,19 @@ test('production : client OAuth, callback, issuer et découverte cohérents', ()
   assert.ok(prod.oidc.scope.split(' ').includes('openid'));
 });
 
-test('développement : chemins relatifs conservés pour le proxy Angular, même client OAuth', () => {
+test('développement : chemins relatifs pour le proxy Angular, même client OAuth, IAM et retour locaux', () => {
   assert.equal(dev.apiUrl, '/api');
   assert.equal(dev.wsUrl, '/api/ws/events');
   assert.equal(dev.oidc.clientId, prod.oidc.clientId);
-  assert.equal(dev.oidc.redirectUri, prod.oidc.redirectUri);
+  // ng serve : le retour OAuth doit revenir à l'application locale (sinon le jeton part en production)
+  // et l'IAM doit être le WildFly local, dont le backend local accepte les jetons.
+  assert.match(dev.oidc.redirectUri, /^https?:\/\/(127\.0\.0\.1|localhost):\d+\/callback$/);
+  // IAM local en HTTPS (proxy de ng serve vers WildFly) : AuthService refuse tout endpoint IAM sans HTTPS.
+  assert.match(dev.oidc.issuer, /^https:\/\/(127\.0\.0\.1|localhost):\d+\/iam\/api\/oauth2$/);
+  assert.equal(dev.oidc.discoveryUrl, '/iam/api/oauth2/.well-known/openid-configuration');
+  assert.notEqual(dev.oidc.redirectUri, prod.oidc.redirectUri);
+  assert.ok(prod.oidc.redirectUri.startsWith('https://'));
+  assert.ok(!/localhost|127\.0\.0\.1/.test(prod.oidc.redirectUri + prod.oidc.issuer), 'production sans boucle locale');
 });
 
 test('angular.json : environment.prod.ts substitué uniquement en production', () => {
