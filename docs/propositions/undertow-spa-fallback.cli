@@ -1,0 +1,54 @@
+# REMPLACÉE le 2026-12-05 — NE PAS APPLIQUER.
+# La correction a été intégrée et validée sur WildFly 42.0.1.Final dans :
+#   deploy/wildfly-config/default-host.cli, add-host.cli (installation neuve)
+#   deploy/wildfly-config/migrate-spa-fallback.cli (serveur déjà configuré)
+# Voir docs/UNDERTOW_WILDFLY_42_0_1_FINAL.md. Version historique (testée sur 42.0.0) ci-dessous.
+#
+# PROPOSITION (Rihem, Personne 3) — NON APPLIQUÉE. À relire et appliquer par Nesrine (Personne 2).
+#
+# Objet : routes Angular servies avec le statut 200 et manifeste PWA servi avec le bon type MIME,
+# sur les hôtes Undertow des deux PWA (default-host = www.sbe-team.me, admin-host = admin.sbe-team.me).
+#
+# Constat (production le 2026-12-05 et réplique locale de deploy/wildfly-config/add-host.cli) :
+#   - le filtre error-page 404 -> index.html sert l'application mais avec le statut 404 ;
+#   - il sert aussi index.html pour un fichier JS manquant (« Unexpected token '<' » après un
+#     redéploiement) et pour /api, /iam, /ws demandés sur les hôtes des PWA ;
+#   - manifest.webmanifest est servi en application/octet-stream.
+#
+# Validé le 2026-12-05 sur une copie temporaire de WildFly 42.0.0.Final avec les builds de
+# production (preuve : docs/evidence-2026-12-05/undertow-local-test.md) :
+#   /, /login, /callback?code=…, /dashboard, /alerts, /incidents, /building-map -> 200 index.html ;
+#   fichiers existants inchangés ; /chunk-inexistant.js, /api/*, /iam/*, /ws/* -> vrai 404 ;
+#   manifest.webmanifest -> Content-Type: application/manifest+json (un seul en-tête).
+#   Remarque : mime-mapping du servlet-container n'a AUCUN effet sur le handler « file » : d'où le
+#   filtre response-header ci-dessous.
+#
+# Règle : un chemin sans extension, hors /api, /iam et /ws, est une route Angular -> /index.html.
+# Les routes Angular des deux PWA n'ont pas d'extension (vérifié dans app.routes.ts).
+#
+# Noms de filtres existants repris de default-host.cli / add-host.cli (spa-default-router,
+# spa-admin-router). À exécuter avec jboss-cli connecté au serveur, puis reload.
+
+batch
+
+# 1. Retirer le fallback par page d'erreur (statut 404) des deux hôtes PWA.
+/subsystem=undertow/server=default-server/host=default-host/filter-ref=spa-default-router:remove
+/subsystem=undertow/server=default-server/host=admin-host/filter-ref=spa-admin-router:remove
+
+# 2. Réécriture des routes Angular vers /index.html (statut 200).
+/subsystem=undertow/configuration=filter/expression-filter=spa-fallback:add(expression="not path-prefix('/api','/iam','/ws') and not regex('[.][A-Za-z0-9]+$') -> rewrite('/index.html')")
+/subsystem=undertow/server=default-server/host=default-host/filter-ref=spa-fallback:add
+/subsystem=undertow/server=default-server/host=admin-host/filter-ref=spa-fallback:add
+
+# 3. Type MIME du manifeste PWA.
+/subsystem=undertow/configuration=filter/response-header=webmanifest-type:add(header-name="Content-Type",header-value="application/manifest+json")
+/subsystem=undertow/server=default-server/host=default-host/filter-ref=webmanifest-type:add(predicate="path-suffix('.webmanifest')")
+/subsystem=undertow/server=default-server/host=admin-host/filter-ref=webmanifest-type:add(predicate="path-suffix('.webmanifest')")
+
+run-batch
+reload
+
+# Pour pérenniser : reporter les mêmes changements dans deploy/wildfly-config/default-host.cli et
+# add-host.cli (remplacer les lignes error-page / filter-ref spa-*-router).
+# Vérification après application : node frontends/tools/check-production.mjs docs/evidence-<date>
+# (contrôles « Routes Angular » et « manifest.webmanifest » attendus en PASS).

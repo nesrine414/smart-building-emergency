@@ -4,6 +4,15 @@ set aliasTo=`:resolve-expression(expression=${api.aliases})`
 set logPrefix=`:resolve-expression(expression=${api.context}-${api.name})`
 set corsRegex=`:resolve-expression(expression="regex(pattern='^(https:\\/\\/(?:.+\\.)?${api.domains}(?::\\d{1,5})?(\\/([a-zA-Z0-9\\-_?&=%.;:+]{2,})?)*)$',value=%{i,Origin},full-match=true)")`
 set escaped=\"$corsRegex\"
+# Prédicat du retrait de préfixe (/api ou /iam) résolu côté CLI, comme corsRegex : entre guillemets
+# dans une opération, ${api.context} serait transmis tel quel au serveur (WFLYCTL0211).
+# Limité au HTTPS : l'expression testée est « port + chemin » (%p%R, ex. 443/iam/api/...), donc le retrait
+# ne s'applique qu'en 443. En HTTP tout est redirigé, et si le retrait passait avant http-to-https (même
+# priorité : ordre non garanti, et « priority » ne l'a pas corrigé sur 42.0.1), la redirection perdrait le
+# préfixe (constaté en production le 2026-12-06 : http://iam.../iam/api/x -> https://iam.../api/x).
+# Sans espace : « set » découpe sa valeur aux espaces (« equals(...) and regex(...) » y échoue).
+set stripRegex=`:resolve-expression(expression="regex(pattern='^443/${api.context}/(.*)',value=%p%R)")`
+set stripPredicate=\"$stripRegex\"
 if (outcome != success) of /subsystem=undertow/server=default-server/host=${api.name}-host:read-resource
     echo ">>> Initializing module infrastructure for: ${api.name}"
     batch
@@ -12,7 +21,15 @@ if (outcome != success) of /subsystem=undertow/server=default-server/host=${api.
     /subsystem=undertow/server=default-server/host=${api.name}-host/setting=access-log:write-attribute(name=pattern,value="combined")
     /subsystem=undertow/server=default-server/host=${api.name}-host/setting=access-log:write-attribute(name=prefix,value=$logPrefix)
     /subsystem=undertow/server=default-server/host=${api.name}-host/filter-ref=hsts-header:add(predicate="equals(%p,443)")
-    /subsystem=undertow/server=default-server/host=${api.name}-host/filter-ref=http-to-https:add(predicate="equals(%p,80)")
+    # Défi HTTP-01 Let's Encrypt servi en HTTP sans redirection (handler acme-challenge : default-host.cli).
+    /subsystem=undertow/server=default-server/host=${api.name}-host/filter-ref=http-to-https:add(predicate="equals(%p,80) and not path-prefix('/.well-known/acme-challenge/')")
+    /subsystem=undertow/server=default-server/host=${api.name}-host/location=\/.well-known\/acme-challenge:add(handler=acme-challenge)
+    # Le WAR est le module web par défaut de l'hôte, donc servi à la racine. Les clients utilisent les URL
+    # publiques https://api.sbe-team.me/api/... et https://iam.sbe-team.me/iam/api/... (PWA, issuer OIDC,
+    # WebSocket /api/ws/events) : le préfixe /${api.context} est retiré avant le routage (réécriture
+    # interne, pas de redirection). "$${1}" = groupe de capture ${1} (le $ est échappé pour WildFly).
+    /subsystem=undertow/configuration=filter/rewrite=strip-${api.name}-prefix:add(target="/$${1}",redirect=false)
+    /subsystem=undertow/server=default-server/host=${api.name}-host/filter-ref=strip-${api.name}-prefix:add(predicate=$stripPredicate)
     /subsystem=undertow/server=default-server/host=${api.name}-host/filter-ref="Access-Control-Allow-Origin":add(predicate=$escaped)
     /subsystem=undertow/server=default-server/host=${api.name}-host/filter-ref="Access-Control-Allow-Methods":add(predicate=$escaped)
     /subsystem=undertow/server=default-server/host=${api.name}-host/filter-ref="Access-Control-Allow-Headers":add(predicate=$escaped)

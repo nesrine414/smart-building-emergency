@@ -5,7 +5,7 @@
 ![Project Status](https://img.shields.io/badge/status-production-success)
 ![SSL Rating](https://img.shields.io/badge/SSL-A+-brightgreen)
 ![TLS Version](https://img.shields.io/badge/TLS-1.3-blue)
-![WildFly](https://img.shields.io/badge/WildFly-42.0.0.Final-red)
+![WildFly](https://img.shields.io/badge/WildFly-42.0.1.Final-red)
 ![Java](https://img.shields.io/badge/Java-21-orange)
 ![Angular](https://img.shields.io/badge/Angular-PWA-dd0031)
 ![MQTT](https://img.shields.io/badge/MQTT-HiveMQ%20TLS%208883-008080)
@@ -114,7 +114,7 @@
 ### Backend & Middleware
 | Technology | Version | Purpose |
 | :--- | :--- | :--- |
-| **WildFly** | 42.0.0.Final | Jakarta EE 10 application server |
+| **WildFly** | 42.0.1.Final | Jakarta EE 10 application server |
 | **Java** | 21 | Runtime & compilation |
 | **JAX-RS (RESTEasy)** | 3.1 | RESTful web services |
 | **Eclipse JNoSQL** | — | MongoDB integration |
@@ -245,7 +245,7 @@ The platform implements **OAuth 2.0 Authorization Code Flow with PKCE (`S256`)**
 ## 🛡️ Security
 
 - ✅ **SSL Labs `A+` Rating** on both `www.sbe-team.me` and `admin.sbe-team.me`
-- ✅ **TLS 1.3** & **HSTS** (`Strict-Transport-Security: max-age=31536000`)
+- ✅ **TLS 1.3** & **HSTS** (`Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`, sent by Undertow; preload-list submission pending, see `deploy/README.md`)
 - ✅ **DNS CAA Records** restricting certificate issuance to `letsencrypt.org`
 - ✅ **OAuth2 PKCE (`S256`) + RS256** asymmetric token verification
 - ✅ **401 Enforcement** on all protected REST endpoints

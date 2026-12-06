@@ -13,21 +13,44 @@ if (outcome != success) of /subsystem=elytron/server-ssl-context=wildfly-https:r
 end-if
 if (outcome != success) of /subsystem=undertow/server=default-server/https-listener=https:read-resource
 	/subsystem=undertow/server=default-server/https-listener=https:add(socket-binding=https,ssl-context=wildfly-https,enable-http2=true)
+else
+	# WildFly 42 livre déjà un listener https sur applicationSSC (certificat autosigné généré) :
+	# sans cette ligne, une installation neuve servirait ce certificat (fatal avec HSTS/préchargement).
+	/subsystem=undertow/server=default-server/https-listener=https:write-attribute(name=ssl-context,value=wildfly-https)
 end-if
 batch
 set pathTo=`:resolve-expression(expression=${default.path})`
 set aliasTo=`:resolve-expression(expression=${default.aliases})`
-set spaPath=`:resolve-expression(expression=${default.path}/index.html)`
+# Racine webroot de Certbot (authenticator = webroot, webroot_path = /var/www/letsencrypt) ;
+# surchargeable par acme.path dans un fichier de propriétés. Le dossier doit exister (WFLYUT0095).
+set acmePath=`:resolve-expression(expression=${acme.path:/var/www/letsencrypt/.well-known/acme-challenge})`
 set corsRegex=`:resolve-expression(expression="regex(pattern='^(https:\\/\\/(?:.+\\.)?${default.domains}(?::\\d{1,5})?(\\/([a-zA-Z0-9\\-_?&=%.;:+]{2,})?)*)$',value=%{i,Origin},full-match=true)"`
 set escaped=\"$corsRegex\"
 /subsystem=undertow/configuration=handler/file=welcome-content:write-attribute(name=path,value=$pathTo)
 /subsystem=undertow/server=default-server/host=default-host:write-attribute(name=alias,value=[$aliasTo])
 /subsystem=undertow/configuration=filter/response-header=hsts-header:add(header-name=Strict-Transport-Security,header-value="max-age=63072000; includeSubDomains; preload")
-/subsystem=undertow/configuration=filter/rewrite=http-to-https:add(target="https://%v%U",redirect=true)
+# %q conserve la chaîne de requête (sinon http://…/callback?code=…&state=… perdait code et state).
+/subsystem=undertow/configuration=filter/rewrite=http-to-https:add(target="https://%v%U%q",redirect=true)
 /subsystem=undertow/server=default-server/host=default-host/filter-ref=hsts-header:add(predicate="equals(%p,443)")
-/subsystem=undertow/server=default-server/host=default-host/filter-ref=http-to-https:add(predicate="equals(%p,80)")
-/subsystem=undertow/configuration=filter/error-page=spa-default-router:add(code="404",path=$spaPath)
-/subsystem=undertow/server=default-server/host=default-host/filter-ref=spa-default-router:add(predicate="true")
+# Défi HTTP-01 Let's Encrypt : servi en HTTP sur le port 80, sans redirection vers HTTPS.
+/subsystem=undertow/server=default-server/host=default-host/filter-ref=http-to-https:add(predicate="equals(%p,80) and not path-prefix('/.well-known/acme-challenge/')")
+# Handler ACME partagé par les quatre hôtes (add-host.cli, add-api.cli). L'hôte par défaut sert aussi
+# l'apex sbe-team.me, présent dans le certificat.
+/subsystem=undertow/configuration=handler/file=acme-challenge:add(path=$acmePath)
+/subsystem=undertow/server=default-server/host=default-host/location=\/.well-known\/acme-challenge:add(handler=acme-challenge)
+# Fallback SPA (WildFly 42.0.1.Final) : seules les routes Angular reçoivent index.html, en HTTP 200.
+# Route Angular = HTTPS, hors /api, /iam, /ws et /.well-known, dernier segment sans extension (/login,
+# /callback, /dashboard…). Un fichier absent (.js, .png, .css…) et toute URL /api, /iam, /ws,
+# /.well-known gardent leur vrai 404 : un jeton ACME (sans extension) n'est jamais réécrit en index.html
+# (les filtres d'hôte s'exécutent avant la sélection de la location /.well-known/acme-challenge).
+# Remplace l'ancien filtre error-page 404 -> index.html (statut 404, et HTML servi pour les JS manquants).
+# Filtres partagés : add-host.cli les référence pour l'hôte du Back Office.
+/subsystem=undertow/configuration=filter/expression-filter=spa-fallback:add(expression="equals(%p,443) and not path-prefix('/api','/iam','/ws','/.well-known') and not regex('[.][A-Za-z0-9]+$') -> rewrite('/index.html')")
+/subsystem=undertow/server=default-server/host=default-host/filter-ref=spa-fallback:add
+# Type MIME du manifeste PWA : le handler « file » ignore les mime-mapping du servlet-container
+# (vérifié sur 42.0.1), d'où un filtre response-header limité aux fichiers .webmanifest.
+/subsystem=undertow/configuration=filter/response-header=pwa-manifest-type:add(header-name=Content-Type,header-value="application/manifest+json")
+/subsystem=undertow/server=default-server/host=default-host/filter-ref=pwa-manifest-type:add(predicate="path-suffix('.webmanifest')")
 /subsystem=undertow/configuration=filter/response-header=cache-control:add(header-name=Cache-Control,header-value="private,no-cache")
 /subsystem=undertow/server=default-server/host=default-host/filter-ref=cache-control:add(predicate="true")
 /subsystem=undertow/configuration=filter/response-header=content-type-options:add(header-name=X-Content-Type-Options,header-value="nosniff")

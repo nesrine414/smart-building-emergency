@@ -1,0 +1,73 @@
+diff --git a/deploy/tests/test_deploy_app.py b/deploy/tests/test_deploy_app.py
+index 8c478597..d4a6ffa2 100644
+--- a/deploy/tests/test_deploy_app.py
++++ b/deploy/tests/test_deploy_app.py
+@@ -24,6 +24,9 @@ ROOT = Path(__file__).resolve().parents[2]
+ SCRIPT = ROOT / "deploy" / "server" / "deploy-app.sh"
+ DOMAIN = "sbe.test"
+ 
++# Dossiers servis, contrat de deploy/server/deploy-app.sh (front_dest) : FRONT_ROOT=${WEB_ROOT}/www.
++FRONT_DIRS = {"frontoffice": "www/root", "backoffice": "www/admin"}
++
+ pytestmark = pytest.mark.skipif(
+     sys.platform == "win32" or not all(shutil.which(t) for t in ("bash", "git", "curl", "flock")),
+     reason="deploy-app.sh se teste sous Linux (bash, git, curl, flock)",
+@@ -90,10 +93,10 @@ class Env:
+         self.bin = tmp / "bin"
+         self.docker_log = tmp / "docker.log"
+         self.summary = tmp / "summary.md"
+-        for d in (self.sbe, self.web / "frontoffice", self.web / "backoffice", self.bin):
++        for d in (self.sbe, *(self.web / rel for rel in FRONT_DIRS.values()), self.bin):
+             d.mkdir(parents=True, exist_ok=True)
+-        for frontend in ("frontoffice", "backoffice"):
+-            (self.web / frontend / "index.html").write_text(
++        for rel in FRONT_DIRS.values():
++            (self.web / rel / "index.html").write_text(
+                 "<!doctype html><title>test</title>\\n"
+             )
+         (self.bin / "docker").write_text(FAKE_DOCKER)
+@@ -168,7 +171,7 @@ class Env:
+         return git(self.repo, "rev-parse", "HEAD")
+ 
+     def front(self, name: str = "frontoffice") -> str:
+-        return (self.web / name / "index.html").read_text()
++        return (self.web / FRONT_DIRS[name] / "index.html").read_text()
+ 
+     def releases(self) -> list[Path]:
+         return sorted(p for p in (self.sbe / "releases").iterdir() if p.is_dir())
+@@ -369,7 +372,7 @@ def test_hosts_diagnostic_signale_endpoint_indisponible(env):
+ 
+ def test_hosts_diagnostic_signale_frontend_absent(env):
+     prepare_fake_curl(env)
+-    shutil.rmtree(env.web / "frontoffice")
++    shutil.rmtree(env.web / FRONT_DIRS["frontoffice"])
+ 
+     proc = env.run("--hosts",
+                    HOSTS_CURL_LOG=str(env.tmp / "hosts-curl.log"),
+diff --git a/deploy/tests/fake_wildfly.py b/deploy/tests/fake_wildfly.py
+index 2e03909d..eff3638b 100644
+--- a/deploy/tests/fake_wildfly.py
++++ b/deploy/tests/fake_wildfly.py
+@@ -4,8 +4,8 @@ Il imite les deux choses dont dépend le script :
+ - le scanner du dossier standalone/deployments : marqueurs .dodeploy -> .isdeploying ->
+   .deployed ou .failed, redéploiement quand le WAR est plus récent que .deployed, retrait quand
+   le WAR disparaît ;
+-- Undertow : hôtes virtuels choisis par l'en-tête Host (www/localhost -> frontoffice,
+-  admin -> backoffice), retour vers index.html, découverte OIDC servie seulement si iam.war est
++- Undertow : hôtes virtuels choisis par l'en-tête Host (www/localhost -> www/root,
++  admin -> www/admin, comme les *-prod.properties de deploy/wildfly-config), retour vers index.html, découverte OIDC servie seulement si iam.war est
+   déployé.
+ Un WAR est « cassé » s'il n'a pas WEB-INF/web.xml ou s'il contient une entrée BROKEN.
+ """
+@@ -130,9 +130,9 @@ class FakeWildFly:
+                         "application/json",
+                     )
+                 if host.startswith("admin."):
+-                    root = fake.web_root / "backoffice"
++                    root = fake.web_root / "www" / "admin"
+                 elif host.startswith("www.") or host in ("localhost", "127.0.0.1"):
+-                    root = fake.web_root / "frontoffice"
++                    root = fake.web_root / "www" / "root"
+                 else:
+                     return self._send(404, b"unknown host")
+                 target = (root / path.lstrip("/")).resolve()

@@ -178,6 +178,54 @@ navigateurs. Après validation HTTPS de tous les sous-domaines, soumettre `sbe-t
 `hstspreload.org` et vérifier son statut. `includeSubDomains` engage tous les sous-domaines actuels
 et futurs à fonctionner en HTTPS.
 
+Une seule valeur HSTS, posée par Undertow (filtre `hsts-header`, `equals(%p,443)`) sur les quatre
+hôtes, y compris les réponses d'erreur ; les WAR n'en ajoutent pas et Nginx (arrêté) n'intervient pas.
+`undertow-spa.sh verify` contrôle « exactement un en-tête, valeur attendue » sur chaque hôte.
+
+Points à régler AVANT la soumission (contrôle du 2026-12-06) :
+
+- `mqtt.sbe-team.me` a un enregistrement A (même IP) : un navigateur qui l'ouvre arrive sur Undertow
+  (443) avec un certificat qui ne contient pas ce nom (hostname mismatch). HSTS ne concerne que les
+  navigateurs : les clients MQTT (port 8883, CA locale du broker) ne sont pas touchés. Mais avec
+  `includeSubDomains` et le préchargement, l'erreur devient bloquante sans contournement possible.
+  Correction : ajouter `mqtt.sbe-team.me` au certificat Let's Encrypt (le chemin ACME est déjà servi
+  pour ce nom en HTTP, par l'hôte par défaut). Le hook de déploiement reconstruit le keystore et
+  redémarre WildFly (quelques secondes d'interruption) :
+
+  ```bash
+  sudo certbot certificates            # lecture seule ; relevé 2026-12-06 : nom « sbe-team.me », 5 domaines
+  # 1. Répétition sur l'environnement de test Let's Encrypt (ne modifie aucun certificat, aucun hook) :
+  sudo certbot certonly --webroot -w /var/www/letsencrypt --cert-name sbe-team.me --expand --dry-run \
+    -d sbe-team.me -d www.sbe-team.me -d admin.sbe-team.me -d api.sbe-team.me -d iam.sbe-team.me \
+    -d mqtt.sbe-team.me
+  # 2. Extension réelle (même commande sans --dry-run). Le hook sbe-update-wildfly-keystore.sh
+  #    reconstruit /opt/sbe/secrets/wildfly-https.p12 et redémarre WildFly (quelques secondes).
+  # 3. Contrôles : echo | openssl s_client -connect mqtt.sbe-team.me:443 -servername mqtt.sbe-team.me \
+  #      -verify_hostname mqtt.sbe-team.me | grep 'Verify return code'   -> 0 (ok)
+  ```
+
+  Avant l'étape 2, sauvegarder le keystore servi par WildFly (le hook le remplace) :
+  `sudo cp -a /opt/sbe/secrets/wildfly-https.p12 /opt/sbe/secrets/wildfly-https.p12.avant-mqtt`.
+  Retour arrière si HTTPS ne répond plus : `sudo cp -a /opt/sbe/secrets/wildfly-https.p12.avant-mqtt
+  /opt/sbe/secrets/wildfly-https.p12 && sudo systemctl restart wildfly` (l'ancien certificat, sans
+  mqtt, reste valide jusqu'au 2027-02-27 ; Certbot conserve aussi les versions dans /etc/letsencrypt/archive).
+
+  Renouvellements suivants : `certbot renew` réémet le certificat pour tous les noms qu'il contient
+  (6 après l'extension) et `--expand -w` ajoute `mqtt.sbe-team.me` au `[[webroot_map]]` de
+  `/etc/letsencrypt/renewal/sbe-team.me.conf`. Contrôle : `sudo certbot certificates` (6 domaines) et
+  `sudo certbot renew --dry-run --cert-name sbe-team.me` (sans effet sur le certificat servi).
+
+  Le broker MQTT (8883) utilise son propre keystore `infra/mqtt/certs/broker.jks` (CA privée de
+  l'équipe, monté dans le conteneur `smart-building-hivemq`) : il n'est ni lu ni modifié par Certbot.
+
+- Tout nouveau sous-domaine doit servir HTTPS avec un certificat valide avant d'être publié en DNS.
+
+Soumission (seulement quand les points ci-dessus sont réglés) : vérifier
+`https://hstspreload.org/api/v2/preloadable?domain=sbe-team.me` (aucune erreur ni avertissement),
+puis soumettre `sbe-team.me` (domaine enregistrable, pas `www`) sur `https://hstspreload.org/`.
+Statut : `https://hstspreload.org/api/v2/status?domain=sbe-team.me` (`pending` puis `preloaded`).
+Ne jamais retirer `preload` ni réduire `max-age` pendant l'attente : le domaine serait refusé.
+
 ## Configuration WildFly / application
 
 - **WildFly (personne 2)** : ajouter `EnvironmentFile=/opt/sbe/wildfly-mqtt.env` au service systemd
