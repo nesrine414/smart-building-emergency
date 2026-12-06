@@ -17,7 +17,7 @@ export class AlertService {
         type: incident.type as Alert['type'],
         severity: incident.severity,
         status,
-        title: incident.type.replace(/_/g, ' '),
+        title: (incident.type ?? 'INCIDENT').replace(/_/g, ' '),
         description: incident.description,
         buildingId: incident.buildingId,
         buildingName: incident.buildingId,

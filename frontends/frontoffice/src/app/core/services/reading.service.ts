@@ -1,11 +1,12 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { Observable, of } from 'rxjs';
-import { tap } from 'rxjs/operators';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { Observable, of, throwError } from 'rxjs';
+import { catchError, tap } from 'rxjs/operators';
 
 import { SensorReading } from '../models';
 import { RealtimeService } from './realtime.service';
 import { environment } from '../../../environments/environment';
+import { latestByKey, mergeReadings } from '../realtime/realtime-utils';
 
 @Injectable({ providedIn: 'root' })
 export class ReadingService {
@@ -15,38 +16,48 @@ export class ReadingService {
   private readonly readingList = signal<SensorReading[]>([]);
   readonly readings = this.readingList.asReadonly();
 
-  readonly latestReadings = computed(() => {
-    const latest = new Map<string, SensorReading>();
-
-    for (const reading of this.readingList()) {
-      const previous = latest.get(reading.sensorId);
-
-      if (!previous || reading.timestamp >= previous.timestamp) {
-        latest.set(reading.sensorId, reading);
-      }
-    }
-
-    return Array.from(latest.values()).sort((a, b) =>
-      a.roomId.localeCompare(b.roomId) ||
-      a.type.localeCompare(b.type)
-    );
-  });
+  // Une entrée par capteur, identifié par bâtiment + salle + sensorId (plusieurs Edge
+  // peuvent publier en parallèle des capteurs portant le même sensorId).
+  readonly latestReadings = computed(() =>
+    latestByKey(this.readingList()).sort((a, b) =>
+      (a.buildingId ?? '').localeCompare(b.buildingId ?? '') ||
+      (a.roomId ?? '').localeCompare(b.roomId ?? '') ||
+      (a.type ?? '').localeCompare(b.type ?? '') ||
+      a.sensorId.localeCompare(b.sensorId)
+    )
+  );
 
   constructor() {
-    this.refresh().subscribe({
-      error: error => console.error('Chargement des mesures impossible.', error)
-    });
+    this.loadSafely();
+
+    // Mesures publiées pendant une coupure WebSocket : rechargement à la reconnexion.
+    this.realtime.reconnected$.subscribe(() => this.loadSafely());
 
     this.realtime.readings$.subscribe(reading => {
       this.upsert(reading);
     });
   }
 
+  private loadSafely(): void {
+    this.refresh().subscribe({
+      error: error => console.error('Chargement des mesures impossible.', error?.status ?? error)
+    });
+  }
+
   refresh(): Observable<SensorReading[]> {
     const request = environment.useMock
       ? of(this.getMockReadings())
+      // Dernière mesure de chaque capteur et de chaque Edge (et non les 100 dernières mesures,
+      // tous capteurs confondus, où un Edge bavard évinçait les autres après une reconnexion).
       : this.http.get<SensorReading[]>(
-          `${environment.apiUrl}/readings?limit=100`
+          `${environment.apiUrl}/readings/latest`
+        ).pipe(
+          // Backend antérieur à /readings/latest (route absente : 404) : ancien chargement.
+          catchError((error: unknown) =>
+            error instanceof HttpErrorResponse && error.status === 404
+              ? this.http.get<SensorReading[]>(`${environment.apiUrl}/readings?limit=100`)
+              : throwError(() => error)
+          )
         );
 
     return request.pipe(
@@ -54,25 +65,14 @@ export class ReadingService {
     );
   }
 
+  // La réponse REST peut arriver après des événements WebSocket plus récents :
+  // fusion plutôt que remplacement, en gardant la mesure la plus récente par capteur.
   private replaceLatest(readings: SensorReading[]): void {
-    this.readingList.set(readings);
+    this.readingList.update(current => mergeReadings(current, readings));
   }
 
   private upsert(reading: SensorReading): void {
-    this.readingList.update(current => {
-      const previous = current.find(
-        item => item.sensorId === reading.sensorId
-      );
-
-      if (previous && previous.timestamp > reading.timestamp) {
-        return current;
-      }
-
-      return [
-        ...current.filter(item => item.sensorId !== reading.sensorId),
-        reading
-      ];
-    });
+    this.readingList.update(current => mergeReadings(current, [reading]));
   }
 
   private getMockReadings(): SensorReading[] {

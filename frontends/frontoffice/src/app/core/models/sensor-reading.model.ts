@@ -14,4 +14,6 @@ export interface SensorReading {
   timestamp: number;
   value: number;
   unit: string;
+  /** Edge émetteur (pi-etage-1...) ; null/absent : mesure antérieure à edgeId (source inconnue). */
+  edgeId?: string | null;
 }

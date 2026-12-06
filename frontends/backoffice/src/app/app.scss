@@ -11,7 +11,21 @@
   font-weight: 600;
 }
 
-.access-denied-banner button {
+.update-banner {
+  position: relative;
+  z-index: 1000;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 20px;
+  background: #1e3a8a;
+  color: #dbeafe;
+  font-weight: 600;
+}
+
+.access-denied-banner button,
+.update-banner button {
   padding: 5px 10px;
   border: 1px solid #fecaca;
   border-radius: 6px;

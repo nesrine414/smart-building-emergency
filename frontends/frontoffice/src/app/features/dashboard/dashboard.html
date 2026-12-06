@@ -83,21 +83,63 @@
       </div>
       <span class="section-count">
         <span class="live-dot"></span>
-        {{ latestReadings().length }} sensors
+        {{ filteredReadings().length }} / {{ latestReadings().length }} sensors
       </span>
     </div>
 
+    <div class="reading-filters" role="group" aria-label="Filter sensor readings">
+      <label>
+        Edge
+        <select (change)="setFilter('edge', $event)" [value]="edgeFilter()">
+          <option value="">All</option>
+          @for (edge of edgeOptions(); track edge) {
+            <option [value]="edge">{{ edge }}</option>
+          }
+          @if (hasUnknownEdge()) {
+            <option [value]="UNKNOWN_EDGE_FILTER">Unknown source (legacy)</option>
+          }
+        </select>
+      </label>
+      <label>
+        Building
+        <select (change)="setFilter('building', $event)" [value]="buildingFilter()">
+          <option value="">All</option>
+          @for (building of buildingOptions(); track building) {
+            <option [value]="building">{{ building }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        Room
+        <select (change)="setFilter('room', $event)" [value]="roomFilter()">
+          <option value="">All</option>
+          @for (room of roomOptions(); track room) {
+            <option [value]="room">{{ room }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        Sensor
+        <select (change)="setFilter('sensor', $event)" [value]="sensorFilter()">
+          <option value="">All</option>
+          @for (sensor of sensorOptions(); track sensor) {
+            <option [value]="sensor">{{ sensor }}</option>
+          }
+        </select>
+      </label>
+    </div>
+
     <div class="readings-grid">
-      @for (reading of latestReadings(); track reading.sensorId) {
-        <article class="reading-card">
+      @for (reading of filteredReadings(); track readingKey(reading)) {
+        <article class="reading-card" [class.reading-stale]="isReadingStale(reading)">
           <div class="reading-top">
             <span class="reading-type">{{ reading.type }}</span>
-            <span class="sensor-dot"></span>
+            <span class="sensor-dot" [class.sensor-dot-stale]="isReadingStale(reading)"></span>
           </div>
 
-          <div class="reading-location">
+          <div class="reading-location" [attr.title]="readingLocation(reading)">
             <span class="location-icon">📍</span>
-            {{ reading.roomId }}
+            {{ readingLocation(reading) }}
           </div>
 
           <div class="reading-value">
@@ -105,9 +147,24 @@
             <span class="reading-unit">{{ reading.unit }}</span>
           </div>
 
+          <div class="reading-age" [attr.title]="reading.timestamp | date:'medium'">
+            <time [attr.datetime]="reading.timestamp | date:'yyyy-MM-ddTHH:mm:ssZZZZZ'">
+              {{ reading.timestamp | date:'dd/MM HH:mm:ss' }}
+            </time>
+            · {{ readingAge(reading) }}
+            @if (isReadingStale(reading)) {
+              <span class="stale-badge">No recent data</span>
+            }
+          </div>
+
           <div class="reading-footer">
             <span>Sensor ID</span>
             <span class="sensor-id">{{ reading.sensorId }}</span>
+          </div>
+
+          <div class="reading-footer">
+            <span>Edge</span>
+            <span class="sensor-id" [class.edge-unknown]="!reading.edgeId">{{ edgeLabel(reading) }}</span>
           </div>
         </article>
       } @empty {

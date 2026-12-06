@@ -29,10 +29,15 @@ export class OccupantProfileComponent implements OnInit {
   pushLoading = false;
   pushEnabled = false;
 
+  /** Clé VAPID du serveur renouvelée : alertes à réactiver (jamais de désactivation silencieuse). */
+  readonly pushReactivation;
+
   constructor(
     private occupantProfileService: OccupantProfileService,
     private pushService: PushService
-  ) {}
+  ) {
+    this.pushReactivation = this.pushService.reactivationRequired;
+  }
 
   ngOnInit(): void {
     const savedProfile = this.occupantProfileService.getProfile();

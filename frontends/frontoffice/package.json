@@ -6,7 +6,8 @@
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "test": "ng test",
+    "test:realtime": "node --import ./tests/resolve-ts.mjs --test tests/*.test.ts"
   },
   "private": true,
   "packageManager": "npm@11.11.0",

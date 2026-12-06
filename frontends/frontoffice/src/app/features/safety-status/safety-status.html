@@ -55,12 +55,13 @@
   <section class="section">
     <h2>⚙️ System Status</h2>
     <div class="system-checks-grid">
-      @for (check of systemChecks; track check.name) {
+      @for (check of systemChecks(); track check.name) {
         <div class="check-card" [class]="getCheckStatusClass(check.status)">
           <span class="check-icon">{{ check.icon }}</span>
           <div class="check-info">
             <span class="check-name">{{ check.name }}</span>
             <span class="check-status">{{ check.status }}</span>
+            <span class="check-detail">{{ check.detail }}</span>
           </div>
         </div>
       }

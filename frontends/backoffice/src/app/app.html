@@ -5,4 +5,17 @@
   </div>
 }
 
+@if (appUpdate.unrecoverable()) {
+  <div class="update-banner" role="alert">
+    <span>L'application doit être rechargée (cache hors d'usage). Une nouvelle connexion sera demandée.</span>
+    <button type="button" (click)="appUpdate.reload()">Recharger</button>
+  </div>
+} @else if (appUpdate.updateAvailable()) {
+  <div class="update-banner" role="status">
+    <span>Nouvelle version disponible. Le rechargement demandera une nouvelle connexion.</span>
+    <button type="button" (click)="appUpdate.reload()">Recharger</button>
+    <button type="button" (click)="appUpdate.dismiss()">Plus tard</button>
+  </div>
+}
+
 <router-outlet />

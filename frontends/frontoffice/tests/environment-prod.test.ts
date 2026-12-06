@@ -1,0 +1,47 @@
+// Configuration de production réellement substituée au build (angular.json : fileReplacements).
+// Lancement : npm run test:realtime
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { environment as prod } from '../src/environments/environment.prod.ts';
+import { environment as dev } from '../src/environments/environment.ts';
+
+test('production : URL API, IAM et WebSocket absolues', () => {
+  assert.equal(prod.apiUrl, 'https://api.sbe-team.me/api');
+  assert.equal(prod.iamUrl, 'https://iam.sbe-team.me/iam/api');
+  assert.equal(prod.wsUrl, 'wss://api.sbe-team.me/api/ws/events');
+});
+
+test('production : drapeaux', () => {
+  assert.equal(prod.production, true);
+  assert.equal(prod.useMock, false);
+});
+
+test('production : client OAuth, callback, issuer et découverte cohérents', () => {
+  assert.equal(prod.oidc.clientId, 'sbe-front');
+  assert.equal(prod.oidc.redirectUri, 'https://www.sbe-team.me/callback');
+  assert.equal(prod.oidc.issuer, 'https://iam.sbe-team.me/iam/api/oauth2');
+  assert.equal(prod.oidc.discoveryUrl, `${prod.oidc.issuer}/.well-known/openid-configuration`);
+  assert.ok(prod.oidc.issuer.startsWith(prod.iamUrl), 'issuer sous iamUrl');
+  assert.ok(prod.oidc.scope.split(' ').includes('openid'));
+});
+
+test('développement : chemins relatifs conservés pour le proxy Angular, même client OAuth', () => {
+  assert.equal(dev.apiUrl, '/api');
+  assert.equal(dev.wsUrl, '/api/ws/events');
+  assert.equal(dev.oidc.clientId, prod.oidc.clientId);
+  assert.equal(dev.oidc.redirectUri, prod.oidc.redirectUri);
+});
+
+test('angular.json : environment.prod.ts substitué uniquement en production', () => {
+  const raw = fs.readFileSync(path.resolve(import.meta.dirname, '../angular.json'), 'utf8').replace(/^﻿/, '');
+  const build = (Object.values(JSON.parse(raw).projects)[0] as any).architect.build;
+  assert.equal(build.defaultConfiguration, 'production');
+  assert.deepEqual(build.configurations.production.fileReplacements, [
+    { replace: 'src/environments/environment.ts', with: 'src/environments/environment.prod.ts' }
+  ]);
+  assert.equal(build.configurations.development.fileReplacements, undefined);
+  assert.ok(!build.options.server && !build.options.ssr, 'build statique (aucune cible serveur)');
+});

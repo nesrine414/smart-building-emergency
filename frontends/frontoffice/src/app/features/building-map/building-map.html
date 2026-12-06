@@ -30,7 +30,7 @@
           <button
             type="button"
             class="building-btn"
-            [class.active]="selectedBuildingId() === building.id"
+            [class.active]="activeBuildingId() === building.id"
             (click)="selectBuilding(building.id)"
           >
             <span class="building-btn-icon">▦</span>
@@ -60,7 +60,7 @@
           <button
             type="button"
             class="floor-tab"
-            [class.active]="selectedFloorLevel() === floor.level"
+            [class.active]="activeFloorLevel() === floor.level"
             (click)="selectFloor(floor.level)"
           >
             <span class="floor-tab-icon">▤</span>
