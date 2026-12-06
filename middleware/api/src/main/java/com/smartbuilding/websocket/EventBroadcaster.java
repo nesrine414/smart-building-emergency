@@ -40,7 +40,7 @@ public class EventBroadcaster {
         Map<String, Object> message = new HashMap<>();
         message.put("kind", "reading");
         message.put("data", event.reading());
-        broadcast(message);
+        broadcast(message, event.reading() != null ? event.reading().getBuildingId() : null);
     }
 
     // 2. Écoute l'événement IncidentChanged et diffuse aux clients
@@ -49,23 +49,29 @@ public class EventBroadcaster {
         message.put("kind", "incident");
         message.put("change", event.change());
         message.put("data", event.incident());
-        broadcast(message);
+        broadcast(message, event.incident() != null ? event.incident().getBuildingId() : null);
     }
         // 3. Écoute l'événement ActuatorChanged et diffuse aux clients
     public void onActuatorChanged(@Observes ActuatorChanged event) {
         Map<String, Object> message = new HashMap<>();
         message.put("kind", "actuator");
         message.put("data", event.data());
-        broadcast(message);
+        broadcast(message, event.data() != null && event.data().get("buildingId") != null
+                ? event.data().get("buildingId").toString() : null);
     }
 
-    private void broadcast(Map<String, Object> payload) {
+    /** Diffuse aux seules sessions dont le périmètre couvre le bâtiment (session sans périmètre : rien). */
+    private void broadcast(Map<String, Object> payload, String buildingId) {
         if (sessions.isEmpty()) {
             return;
         }
 
         String json = jsonb.toJson(payload);
         for (Session session : sessions) {
+            Object scope = session.getUserProperties().get(com.smartbuilding.security.BuildingScope.SESSION_PROPERTY);
+            if (!(scope instanceof com.smartbuilding.security.BuildingScope s) || !s.allows(buildingId)) {
+                continue;
+            }
             if (session.isOpen()) {
                 session.getAsyncRemote().sendText(json, result -> {
                     if (!result.isOK()) {

@@ -22,6 +22,13 @@ public class User {
     @Column
     private String name;
 
+    /**
+     * Bâtiments accessibles à un OCCUPANT (identifiants, ex. « bld-01 »). Absent ou vide : aucun bâtiment.
+     * Ignoré pour un ADMIN (tous les bâtiments). Champ facultatif : les comptes existants n'en ont pas.
+     */
+    @Column
+    private java.util.List<String> buildingIds;
+
     public User() {}
 
     public User(String id, String username, String passwordHash, String role, String name) {
@@ -46,4 +53,7 @@ public class User {
 
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }
+
+    public java.util.List<String> getBuildingIds() { return buildingIds; }
+    public void setBuildingIds(java.util.List<String> buildingIds) { this.buildingIds = buildingIds; }
 }

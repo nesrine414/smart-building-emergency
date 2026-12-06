@@ -12,7 +12,10 @@ import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
+import com.smartbuilding.security.BuildingScope;
+import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.SecurityContext;
 import jakarta.ws.rs.core.Response;
 import java.util.Map;
 
@@ -20,6 +23,10 @@ import java.util.Map;
 @ApplicationScoped
 @Produces(MediaType.APPLICATION_JSON)
 public class PushResource {
+
+    /** Périmètre de bâtiments de l'utilisateur (ADMIN : tous ; OCCUPANT : les siens). */
+    @jakarta.inject.Inject
+    private com.smartbuilding.security.BuildingScopeResolver buildingScopeResolver;
 
     @Inject
     private PushService pushService;
@@ -36,7 +43,7 @@ public class PushResource {
     @POST
     @Path("/subscriptions")
     @Consumes(MediaType.APPLICATION_JSON)
-    public Response subscribe(Map<String, Object> payload) {
+    public Response subscribe(Map<String, Object> payload, @Context SecurityContext securityContext) {
         if (payload == null || !payload.containsKey("subscription")) {
             return Response.status(Response.Status.BAD_REQUEST)
                     .entity(Map.of("error", "subscription est obligatoire"))
@@ -56,7 +63,14 @@ public class PushResource {
             sub.setP256dh(keys.get("p256dh"));
             sub.setAuth(keys.get("auth"));
         }
-        sub.setBuildingId((String) payload.get("buildingId"));
+        // Notifications limitées aux bâtiments du périmètre : pas d'abonnement aux alertes d'un autre bâtiment.
+        String buildingId = payload.get("buildingId") instanceof String b ? b : null;
+        if (!buildingScopeResolver.scopeOf(securityContext).allows(buildingId)) {
+            return Response.status(Response.Status.FORBIDDEN)
+                    .entity(Map.of("error", "Bâtiment hors de votre périmètre"))
+                    .build();
+        }
+        sub.setBuildingId(buildingId);
         if (payload.get("floor") instanceof Number num) {
             sub.setFloor(num.intValue());
         }
