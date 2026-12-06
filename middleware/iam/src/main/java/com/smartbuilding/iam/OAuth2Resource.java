@@ -795,17 +795,51 @@ public class OAuth2Resource {
         // Front Office : www.sbe-team.me
         if ("sbe-front".equals(clientId)) {
                 return "https://www.sbe-team.me/callback"
-                        .equals(redirectUri);
+                        .equals(redirectUri)
+                        || devRedirectUris(System.getenv(DEV_REDIRECT_URIS_ENV))
+                                .contains(clientId + "=" + redirectUri);
         }
 
         // Back Office : admin.sbe-team.me
         if ("sbe-admin".equals(clientId)) {
                 return "https://admin.sbe-team.me/callback"
-                        .equals(redirectUri);
+                        .equals(redirectUri)
+                        || devRedirectUris(System.getenv(DEV_REDIRECT_URIS_ENV))
+                                .contains(clientId + "=" + redirectUri);
         }
 
         return false;
         }
+
+    /**
+     * Environnement de développement local uniquement : URI de retour supplémentaires, exactes, déclarées
+     * par client dans OIDC_DEV_REDIRECT_URIS (ex. « sbe-front=http://127.0.0.1:4200/callback,
+     * sbe-admin=http://127.0.0.1:4201/callback »). Non définie en production : seules les deux URI de
+     * production sont acceptées. Aucun joker, aucun préfixe : comparaison exacte « client=URI ».
+     */
+    static final String DEV_REDIRECT_URIS_ENV = "OIDC_DEV_REDIRECT_URIS";
+
+    static java.util.Set<String> devRedirectUris(String value) {
+        if (value == null || value.isBlank()) {
+            return java.util.Set.of();
+        }
+        java.util.Set<String> entries = new java.util.HashSet<>();
+        for (String item : value.split(",")) {
+            String entry = item.trim();
+            int eq = entry.indexOf('=');
+            if (eq <= 0 || eq == entry.length() - 1) {
+                continue;
+            }
+            String client = entry.substring(0, eq);
+            String uri = entry.substring(eq + 1);
+            // Seulement des URI de retour locales (boucle locale, http ou https du serveur Angular), exactes.
+            if (ALLOWED_CLIENTS.contains(client)
+                    && uri.matches("https?://(127\\.0\\.0\\.1|localhost):[0-9]{1,5}/callback")) {
+                entries.add(client + "=" + uri);
+            }
+        }
+        return java.util.Set.copyOf(entries);
+    }
 
     // ---------------------------------------------------------------------
     // 9. VALIDATION DU CHALLENGE PKCE
