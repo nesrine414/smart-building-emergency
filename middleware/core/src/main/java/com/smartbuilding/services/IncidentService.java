@@ -11,7 +11,6 @@ import jakarta.enterprise.event.Event;
 import jakarta.inject.Inject;
 
 import com.mongodb.client.MongoClient;
-import com.mongodb.client.MongoClients;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoDatabase;
 import com.mongodb.ErrorCategory;
@@ -53,13 +52,8 @@ public class IncidentService {
     private Event<IncidentDetected> incidentDetectedEvent;
     @PostConstruct
     public void init() {
-        String uri = System.getenv("MONGODB_URI");
-
-        if (uri == null || uri.isBlank()) {
-            uri = "mongodb://localhost:27017";
-        }
-
-        mongoClient = MongoClients.create(uri);
+        // Mêmes hôte et identifiants que Jakarta NoSQL (production : JNOSQL_MONGODB_*), ou MONGODB_URI.
+        mongoClient = MongoConnection.create();
 
         MongoDatabase database =
                 mongoClient.getDatabase("smartbuilding");

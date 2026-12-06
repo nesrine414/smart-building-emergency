@@ -2,7 +2,6 @@ package com.smartbuilding.services;
 
 import com.mongodb.MongoException;
 import com.mongodb.client.MongoClient;
-import com.mongodb.client.MongoClients;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.model.Accumulators;
 import com.mongodb.client.model.Aggregates;
@@ -37,11 +36,8 @@ public class LatestReadingsService {
 
     @PostConstruct
     public void init() {
-        String uri = System.getenv("MONGODB_URI");
-        if (uri == null || uri.isBlank()) {
-            uri = "mongodb://localhost:27017";
-        }
-        mongoClient = MongoClients.create(uri);
+        // Mêmes hôte et identifiants que Jakarta NoSQL (production : JNOSQL_MONGODB_*), ou MONGODB_URI.
+        mongoClient = MongoConnection.create();
         // Même base et même collection que SensorReading (Jakarta NoSQL : @Entity("readings")).
         init(mongoClient.getDatabase("smartbuilding").getCollection("readings"));
     }
