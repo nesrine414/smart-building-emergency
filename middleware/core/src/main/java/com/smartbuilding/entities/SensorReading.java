@@ -31,6 +31,13 @@ public class SensorReading {
     @Column
     private String unit;
 
+    /**
+     * Edge émetteur (pi-etage-1, pi-etage-2, pi-etage-3). Null pour les mesures antérieures à ce
+     * champ ou d'un Edge qui ne l'envoie pas : source inconnue, jamais déduite.
+     */
+    @Column
+    private String edgeId;
+
     public SensorReading() {}
 
     public SensorReading(String id, String sensorId, long timestamp, double value, String unit) {
@@ -64,4 +71,7 @@ public class SensorReading {
 
     public String getUnit() { return unit; }
     public void setUnit(String unit) { this.unit = unit; }
+
+    public String getEdgeId() { return edgeId; }
+    public void setEdgeId(String edgeId) { this.edgeId = edgeId; }
 }

@@ -32,6 +32,19 @@ public class ReadingService {
         return saved;
     }
 
+    /**
+     * Enregistre une mesure MQTT sauf si elle l'est déjà (même identifiant) : idempotent face aux
+     * redistributions QoS 1 du broker (au moins une fois), notamment après une reconnexion avec
+     * session persistante. Renvoie null pour un doublon (ni enregistré ni diffusé une seconde fois).
+     */
+    public SensorReading saveIfNew(SensorReading reading) {
+        if (reading.getId() != null && !reading.getId().isBlank()
+                && repository.findById(reading.getId()).isPresent()) {
+            return null;
+        }
+        return save(reading);
+    }
+
     public List<SensorReading> findLatest(int limit, String sensorId) {
         int max = limit > 0 ? limit : 50;
 

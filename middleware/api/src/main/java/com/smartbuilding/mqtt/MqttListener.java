@@ -66,6 +66,31 @@ public class MqttListener implements MqttCallbackExtended {
     @Inject
     ActuatorStateService actuatorStateService;
 
+    /** Salles de référence (cohérence bâtiment/salle du topic). Absent dans les tests unitaires : contrôle inactif. */
+    @Inject
+    com.smartbuilding.repositories.RoomRepository roomRepository;
+
+    private volatile RoomLocationCheck roomLocationCheck;
+
+    /** true si le topic place une salle connue dans un autre bâtiment (message refusé, journalisé). */
+    private boolean misplacedRoom(String buildingId, String roomId, String topic) {
+        if (roomRepository == null) {
+            return false;
+        }
+        RoomLocationCheck check = roomLocationCheck;
+        if (check == null) {
+            check = new RoomLocationCheck(id -> roomRepository.findById(id).map(r -> r.getBuildingId()),
+                    System::currentTimeMillis);
+            roomLocationCheck = check;
+        }
+        if (check.consistent(buildingId, roomId)) {
+            return false;
+        }
+        LOG.warning("Message refuse sur " + topic + " : " + roomId + " appartient a "
+                + check.knownBuilding(roomId).orElse("?") + ", pas a " + buildingId);
+        return true;
+    }
+
     @Resource
     ManagedScheduledExecutorService scheduler;
 
@@ -106,7 +131,8 @@ public class MqttListener implements MqttCallbackExtended {
         String brokerUrl = settings.brokerUrl();
         try {
             if (client == null) {
-                String clientId = "sbe-backend-" + UUID.randomUUID().toString().substring(0, 8);
+                // Identifiant stable : la session persistante (cleanSession=false) est retrouvée à la reconnexion.
+                String clientId = MqttSettings.clientIdFromEnvironment();
                 client = new MqttClient(brokerUrl, clientId, new MemoryPersistence());
                 client.setCallback(this);
             }
@@ -212,7 +238,43 @@ public class MqttListener implements MqttCallbackExtended {
         }
     }
 
+    /** Identifiant d'Edge accepté : lettres, chiffres, « . », « _ », « - », 64 caractères au plus. */
+    private static final java.util.regex.Pattern EDGE_ID = java.util.regex.Pattern.compile("[A-Za-z0-9._-]{1,64}");
+
+    /**
+     * edgeId du message, ou null s'il est absent (ancien Edge) ou invalide (journalisé, la mesure
+     * est conservée). Déclaratif : le broker (RBAC) limite déjà chaque compte Edge à sa salle.
+     */
+    static String edgeIdOf(String edgeId, String topic) {
+        if (edgeId == null || edgeId.isBlank()) {
+            return null;
+        }
+        String trimmed = edgeId.trim();
+        if (!EDGE_ID.matcher(trimmed).matches()) {
+            LOG.warning("edgeId invalide ignore sur " + topic);
+            return null;
+        }
+        return trimmed;
+    }
+
+    /**
+     * Identifiant déterministe d'une mesure MQTT : (Edge, bâtiment, salle, capteur, type, valeur, unité,
+     * horodatage). Un même message redistribué par le broker donne le même identifiant (doublon écarté) ;
+     * deux mesures qui diffèrent par l'un de ces champs, y compris la valeur à horodatage égal, restent
+     * distinctes. Sans horodatage dans le message, l'heure de réception est utilisée : rien n'est alors
+     * écarté (une redistribution éventuelle est conservée plutôt qu'une mesure légitime perdue).
+     */
+    static String readingId(SensorReading r) {
+        String key = (r.getEdgeId() == null ? "" : r.getEdgeId()) + "|" + r.getBuildingId() + "|" + r.getRoomId()
+                + "|" + r.getSensorId() + "|" + r.getType() + "|" + r.getValue() + "|" + r.getUnit()
+                + "|" + r.getTimestamp();
+        return UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)).toString();
+    }
+
     private void handleReading(String buildingId, String roomId, String typeFromTopic, String topic, String payload) {
+        if (misplacedRoom(buildingId, roomId, topic)) {
+            return;
+        }
         ReadingMessage msg = jsonb.fromJson(payload, ReadingMessage.class);
         if (msg == null || msg.sensorId() == null || msg.value() == null) {
             LOG.warning("Mesure ignoree (sensorId ou value manquant) sur " + topic + " : " + payload);
@@ -229,15 +291,27 @@ public class MqttListener implements MqttCallbackExtended {
         reading.setTimestamp(msg.timestamp() != null && msg.timestamp() > 0
                 ? msg.timestamp()
                 : System.currentTimeMillis());
+        // edgeId déclaratif : format contrôlé, puis cohérence avec les salles RBAC des Edge enregistrés.
+        reading.setEdgeId(EdgeRegistry.verified(edgeIdOf(msg.edgeId(), topic), buildingId, roomId, topic));
+        reading.setId(readingId(reading));
 
-        SensorReading saved = readingService.save(reading);
+        SensorReading saved = readingService.saveIfNew(reading);
+        if (saved == null) {
+            LOG.info("Mesure deja recue (redistribution MQTT) ignoree : " + reading.getSensorId()
+                    + " @" + reading.getTimestamp() + " (" + roomId + ")");
+            return;
+        }
         LOG.info("Mesure recue : "+ saved.getSensorId() + " " + saved.getType() + " = "
-                + saved.getValue() + " " + saved.getUnit() + " (" + roomId + ")");
+                + saved.getValue() + " " + saved.getUnit() + " (" + roomId
+                + (saved.getEdgeId() != null ? ", Edge " + saved.getEdgeId() : ", Edge inconnu") + ")");
 
         // ReadingService.save() lance ReadingSaved : la détection et le WebSocket le reçoivent.
     }
 
     private void handleActuator(String buildingId, String roomId, String topic, String payload) {
+        if (misplacedRoom(buildingId, roomId, topic)) {
+            return;
+        }
         ActuatorMessage msg = jsonb.fromJson(payload, ActuatorMessage.class);
         if (msg == null || msg.actuator() == null || msg.state() == null) {
             LOG.warning("Confirmation d'actionneur ignoree sur " + topic + " : " + payload);

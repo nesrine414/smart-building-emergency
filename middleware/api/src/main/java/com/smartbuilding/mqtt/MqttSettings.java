@@ -55,6 +55,42 @@ public final class MqttSettings {
         return from(System.getenv(), System::getProperty);
     }
 
+    private static final java.util.regex.Pattern CLIENT_ID = java.util.regex.Pattern.compile("[A-Za-z0-9._-]{1,64}");
+
+    /**
+     * Identifiant client MQTT du backend, stable d'un démarrage à l'autre (session persistante) :
+     * MQTT_CLIENT_ID s'il est valide, sinon « sbe-backend-<nom d'hôte> ». Un identifiant aléatoire
+     * laisserait une session orpheline sur le broker à chaque redémarrage ; un identifiant fixe commun
+     * à plusieurs serveurs les ferait se déconnecter mutuellement.
+     */
+    static String clientId(Map<String, String> env, java.util.function.Supplier<String> hostname) {
+        String configured = env.get("MQTT_CLIENT_ID");
+        if (configured != null && CLIENT_ID.matcher(configured.trim()).matches()) {
+            return configured.trim();
+        }
+        String host = hostname.get();
+        String safeHost = host == null ? "" : host.replaceAll("[^A-Za-z0-9._-]", "-");
+        if (safeHost.isBlank()) {
+            safeHost = "local";
+        }
+        String id = "sbe-backend-" + safeHost;
+        return id.length() > 64 ? id.substring(0, 64) : id;
+    }
+
+    public static String clientIdFromEnvironment() {
+        return clientId(System.getenv(), () -> {
+            String env = System.getenv("HOSTNAME");
+            if (env != null && !env.isBlank()) {
+                return env;
+            }
+            try {
+                return java.net.InetAddress.getLocalHost().getHostName();
+            } catch (java.net.UnknownHostException e) {
+                return null;
+            }
+        });
+    }
+
     /** Variante testable : {@code env} pour les variables, {@code properties} pour les propriétés système. */
     static MqttSettings from(Map<String, String> env, Function<String, String> properties) {
         String password = read(env, properties, "MQTT_PASSWORD", "mqtt.password");
@@ -114,7 +150,10 @@ public final class MqttSettings {
     public MqttConnectOptions toConnectOptions() throws GeneralSecurityException, IOException {
         MqttConnectOptions options = new MqttConnectOptions();
         options.setAutomaticReconnect(true);
-        options.setCleanSession(true);
+        // Session persistante (QoS 1) : pendant une reconnexion du backend, le broker garde les mesures
+        // qui lui sont destinées (auparavant perdues si un Edge se reconnectait avant le backend).
+        // Exige un identifiant client stable : voir clientId().
+        options.setCleanSession(false);
         options.setConnectionTimeout(10);
         options.setKeepAliveInterval(30);
         if (username != null) {
