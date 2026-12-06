@@ -121,7 +121,9 @@ export function sensorKey(reading: Pick<ReadingLike, 'buildingId' | 'roomId' | '
 }
 
 /** Libellé de la source : l'edgeId, ou « source inconnue » pour une mesure antérieure à edgeId (jamais deviné). */
-export const UNKNOWN_EDGE_LABEL = 'Unknown source (legacy reading)';
+// Mesure sans edgeId : la source n'a pas été déclarée (ancienne mesure ou équipement sans identité) ; aucune
+// identité n'est déduite.
+export const UNKNOWN_EDGE_LABEL = 'Source not declared';
 export function edgeLabel(reading: Pick<ReadingLike, 'edgeId'>): string {
   return reading.edgeId || UNKNOWN_EDGE_LABEL;
 }
@@ -285,4 +287,19 @@ export function sensorTypeHealth<T extends ReadingLike & { type?: string }>(
     total: latest.length,
     fresh: latest.filter(reading => !isStale(reading, now, thresholdMs)).length
   };
+}
+
+// Seuils d'alerte par mesure : ceux du moteur de détection du backend (DetectionEngine, contrat 2).
+// Une mesure au-delà de son seuil est anormale ; l'incident (incendie = fumée ET température) reste décidé
+// par le backend. Les autres types (humidité, présence) n'ont pas de seuil d'alerte.
+export const READING_ALERT_THRESHOLDS: Readonly<Record<string, number>> = {
+  GAS: 1000,
+  SMOKE: 300,
+  TEMPERATURE: 45,
+};
+
+/** true si la valeur dépasse le seuil d'alerte de son type (strictement, comme le backend). */
+export function isAlertReading(reading: { type?: string | null; value?: number | null }): boolean {
+  const threshold = reading.type ? READING_ALERT_THRESHOLDS[reading.type.toUpperCase()] : undefined;
+  return threshold !== undefined && typeof reading.value === 'number' && reading.value > threshold;
 }

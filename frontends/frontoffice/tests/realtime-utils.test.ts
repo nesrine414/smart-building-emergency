@@ -24,7 +24,9 @@ import {
   readingKey,
   resolveWebSocketUrl,
   sensorTypeHealth,
-  withAccessToken
+  withAccessToken,
+  isAlertReading,
+  READING_ALERT_THRESHOLDS,
 } from '../src/app/core/realtime/realtime-utils.ts';
 import { ReconnectingSocket, type SocketLike } from '../src/app/core/realtime/reconnecting-socket.ts';
 
@@ -546,4 +548,16 @@ test('edgeId : historique borné multi-Edge, l’Edge muet garde sa dernière me
   }
   const silent = latestByKey(history).find(r => r.edgeId === 'pi-etage-3');
   assert.equal(silent?.value, 1800);
+});
+
+test('seuils d’alerte par mesure = moteur de détection (GAS > 1000, SMOKE > 300, TEMPERATURE > 45)', () => {
+  assert.equal(isAlertReading({ type: 'GAS', value: 1000 }), false, 'seuil strict comme le backend');
+  assert.equal(isAlertReading({ type: 'GAS', value: 1000.1 }), true);
+  assert.equal(isAlertReading({ type: 'SMOKE', value: 726 }), true, 'scénario incendie');
+  assert.equal(isAlertReading({ type: 'TEMPERATURE', value: 67 }), true);
+  assert.equal(isAlertReading({ type: 'TEMPERATURE', value: 45 }), false);
+  assert.equal(isAlertReading({ type: 'smoke', value: 301 }), true, 'type en minuscules');
+  assert.equal(isAlertReading({ type: 'HUMIDITY', value: 99 }), false, 'pas de seuil');
+  assert.equal(isAlertReading({ type: 'GAS', value: null }), false);
+  assert.deepEqual(READING_ALERT_THRESHOLDS, { GAS: 1000, SMOKE: 300, TEMPERATURE: 45 });
 });
