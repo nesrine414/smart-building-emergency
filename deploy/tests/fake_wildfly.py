@@ -4,8 +4,8 @@ Il imite les deux choses dont dépend le script :
 - le scanner du dossier standalone/deployments : marqueurs .dodeploy -> .isdeploying ->
   .deployed ou .failed, redéploiement quand le WAR est plus récent que .deployed, retrait quand
   le WAR disparaît ;
-- Undertow : hôtes virtuels choisis par l'en-tête Host (www/localhost -> frontoffice,
-  admin -> backoffice), retour vers index.html, découverte OIDC servie seulement si iam.war est
+- Undertow : hôtes virtuels choisis par l'en-tête Host (www/localhost -> www/root,
+  admin -> www/admin, comme les *-prod.properties de deploy/wildfly-config), retour vers index.html, découverte OIDC servie seulement si iam.war est
   déployé.
 Un WAR est « cassé » s'il n'a pas WEB-INF/web.xml ou s'il contient une entrée BROKEN.
 """
@@ -130,9 +130,9 @@ class FakeWildFly:
                         "application/json",
                     )
                 if host.startswith("admin."):
-                    root = fake.web_root / "backoffice"
+                    root = fake.web_root / "www" / "admin"
                 elif host.startswith("www.") or host in ("localhost", "127.0.0.1"):
-                    root = fake.web_root / "frontoffice"
+                    root = fake.web_root / "www" / "root"
                 else:
                     return self._send(404, b"unknown host")
                 target = (root / path.lstrip("/")).resolve()

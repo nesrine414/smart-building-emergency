@@ -24,6 +24,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "deploy" / "server" / "deploy-app.sh"
 DOMAIN = "sbe.test"
 
+# Dossiers servis, contrat de deploy/server/deploy-app.sh (front_dest) : FRONT_ROOT=${WEB_ROOT}/www.
+FRONT_DIRS = {"frontoffice": "www/root", "backoffice": "www/admin"}
+
 pytestmark = pytest.mark.skipif(
     sys.platform == "win32" or not all(shutil.which(t) for t in ("bash", "git", "curl", "flock")),
     reason="deploy-app.sh se teste sous Linux (bash, git, curl, flock)",
@@ -90,10 +93,10 @@ class Env:
         self.bin = tmp / "bin"
         self.docker_log = tmp / "docker.log"
         self.summary = tmp / "summary.md"
-        for d in (self.sbe, self.web / "frontoffice", self.web / "backoffice", self.bin):
+        for d in (self.sbe, *(self.web / rel for rel in FRONT_DIRS.values()), self.bin):
             d.mkdir(parents=True, exist_ok=True)
-        for frontend in ("frontoffice", "backoffice"):
-            (self.web / frontend / "index.html").write_text(
+        for rel in FRONT_DIRS.values():
+            (self.web / rel / "index.html").write_text(
                 "<!doctype html><title>test</title>\\n"
             )
         (self.bin / "docker").write_text(FAKE_DOCKER)
@@ -168,7 +171,7 @@ class Env:
         return git(self.repo, "rev-parse", "HEAD")
 
     def front(self, name: str = "frontoffice") -> str:
-        return (self.web / name / "index.html").read_text()
+        return (self.web / FRONT_DIRS[name] / "index.html").read_text()
 
     def releases(self) -> list[Path]:
         return sorted(p for p in (self.sbe / "releases").iterdir() if p.is_dir())
@@ -369,7 +372,7 @@ def test_hosts_diagnostic_signale_endpoint_indisponible(env):
 
 def test_hosts_diagnostic_signale_frontend_absent(env):
     prepare_fake_curl(env)
-    shutil.rmtree(env.web / "frontoffice")
+    shutil.rmtree(env.web / FRONT_DIRS["frontoffice"])
 
     proc = env.run("--hosts",
                    HOSTS_CURL_LOG=str(env.tmp / "hosts-curl.log"),
