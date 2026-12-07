@@ -1,4 +1,4 @@
-#À appliquer après default-host.cli, qui crée le listener HTTPS/TLS 1.3 partagé.
+// À appliquer après default-host.cli, qui crée le listener HTTPS/TLS 1.3 partagé.
 set pathTo=`:resolve-expression(expression=${api.war})`
 set aliasTo=`:resolve-expression(expression=${api.aliases})`
 set logPrefix=`:resolve-expression(expression=${api.context}-${api.name})`
