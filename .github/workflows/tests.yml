@@ -37,7 +37,7 @@ jobs:
           java-version: '21'
           cache: maven
       - name: mvn verify
-        run: mvn -B -ntp verify
+        run: mvn -B -ntp -f middleware/pom.xml verify
       - name: Rapports JUnit
         if: failure()
         uses: actions/upload-artifact@v7
