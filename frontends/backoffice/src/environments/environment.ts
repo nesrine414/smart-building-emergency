@@ -9,14 +9,16 @@ export const environment = {
   wsUrl: '/api/ws/events',
 
   // Configuration OpenID Connect du Back Office.
+  // Développement local (ng serve, 4201) : IAM et API locaux, servis par le proxy HTTPS de ng serve vers WildFly :8081 (voir
+  // deploy/local/README.md). Le build de production remplace ce fichier par environment.prod.ts.
   oidc: {
     clientId: 'sbe-admin',
 
-    issuer: 'https://iam.sbe-team.me/iam/api/oauth2',
+    issuer: 'https://127.0.0.1:4200/iam/api/oauth2',
 
-    discoveryUrl: 'https://iam.sbe-team.me/iam/api/oauth2/.well-known/openid-configuration',
+    discoveryUrl: '/iam/api/oauth2/.well-known/openid-configuration',
 
-    redirectUri: 'https://admin.sbe-team.me/callback',
+    redirectUri: 'https://127.0.0.1:4201/callback',
 
     scope: 'openid profile'
   }

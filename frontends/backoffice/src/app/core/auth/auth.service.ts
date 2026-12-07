@@ -10,6 +10,20 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import {
+  API_AUDIENCE,
+  AuthorizedIdentity,
+  JwksResponse,
+  JwtClaims,
+  TokenResponse,
+  createPkceTransaction,
+  decodeJwt,
+  refreshDelayMs,
+  requireRole,
+  validateTokenResponse,
+  validateTransaction,
+  verifyJwt
+} from './oidc-utils';
 
 export interface BackOfficeUser {
   username: string;
@@ -23,49 +37,6 @@ interface OidcDiscovery {
   token_endpoint: string;
   jwks_uri: string;
   revocation_endpoint?: string;
-}
-
-interface TokenResponse {
-  access_token: string;
-  id_token?: string;
-  token_type: string;
-  expires_in: number;
-  refresh_token?: string;
-}
-
-interface PkceTransaction {
-  state: string;
-  nonce: string;
-  codeVerifier: string;
-  createdAt: number;
-}
-
-interface JwtHeader {
-  alg?: string;
-  kid?: string;
-}
-
-interface JwtClaims {
-  iss?: string;
-  sub?: string;
-  aud?: string | string[];
-  exp?: number;
-  iat?: number;
-  nbf?: number;
-  nonce?: string;
-  username?: string;
-  name?: string;
-  role?: string;
-}
-
-interface JwkWithMetadata extends JsonWebKey {
-  kid?: string;
-  use?: string;
-  alg?: string;
-}
-
-interface JwksResponse {
-  keys: JwkWithMetadata[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -85,6 +56,7 @@ export class AuthService {
     () => this.currentUser() !== null && this.accessToken() !== null
   );
 
+  // Jetons conservés en mémoire uniquement (jamais dans localStorage/sessionStorage).
   private refreshToken: string | null = null;
   private refreshTimer: number | null = null;
 
@@ -95,7 +67,7 @@ export class AuthService {
   }
 
   // ----------------------------------------------------------
-  // START AUTHORIZATION CODE + PKCE
+  // START AUTHORIZATION CODE + PKCE S256
   // ----------------------------------------------------------
 
   async beginLogin(): Promise<void> {
@@ -108,7 +80,7 @@ export class AuthService {
     }
 
     // Le callback doit revenir sur la même origine que celle
-    // qui a créé la transaction PKCE.
+    // qui a créé la transaction PKCE (sessionStorage est lié à l'origine).
     const redirectUrl = new URL(environment.oidc.redirectUri);
 
     if (redirectUrl.origin !== window.location.origin) {
@@ -119,31 +91,9 @@ export class AuthService {
     }
 
     const discovery = await this.getDiscovery();
+    const { transaction, codeChallenge } = await createPkceTransaction(window.crypto, Date.now());
 
-    const state = this.randomBase64Url(32);
-    const nonce = this.randomBase64Url(32);
-    const codeVerifier = this.randomBase64Url(64);
-
-    const challengeBytes = await window.crypto.subtle.digest(
-      'SHA-256',
-      new TextEncoder().encode(codeVerifier)
-    );
-
-    const codeChallenge = this.bytesToBase64Url(
-      new Uint8Array(challengeBytes)
-    );
-
-    const transaction: PkceTransaction = {
-      state,
-      nonce,
-      codeVerifier,
-      createdAt: Date.now()
-    };
-
-    sessionStorage.setItem(
-      this.transactionKey,
-      JSON.stringify(transaction)
-    );
+    sessionStorage.setItem(this.transactionKey, JSON.stringify(transaction));
 
     const authorizationUrl = new URL(discovery.authorization_endpoint);
 
@@ -151,8 +101,8 @@ export class AuthService {
     authorizationUrl.searchParams.set('client_id', environment.oidc.clientId);
     authorizationUrl.searchParams.set('redirect_uri', environment.oidc.redirectUri);
     authorizationUrl.searchParams.set('scope', environment.oidc.scope);
-    authorizationUrl.searchParams.set('state', state);
-    authorizationUrl.searchParams.set('nonce', nonce);
+    authorizationUrl.searchParams.set('state', transaction.state);
+    authorizationUrl.searchParams.set('nonce', transaction.nonce);
     authorizationUrl.searchParams.set('code_challenge', codeChallenge);
     authorizationUrl.searchParams.set('code_challenge_method', 'S256');
 
@@ -168,51 +118,15 @@ export class AuthService {
       throw new Error('Callback OAuth indisponible hors navigateur.');
     }
 
-    const storedTransaction = sessionStorage.getItem(this.transactionKey);
+    if (!code || !returnedState) {
+      throw new Error('Code ou state OAuth manquant.');
+    }
 
-    // Remove the transaction immediately to prevent replay.
+    // Transaction à usage unique : retirée immédiatement pour empêcher tout rejeu.
+    const storedTransaction = sessionStorage.getItem(this.transactionKey);
     sessionStorage.removeItem(this.transactionKey);
 
-    if (!storedTransaction) {
-      throw new Error('Transaction PKCE absente ou deja utilisee.');
-    }
-
-    let transaction: PkceTransaction;
-
-    try {
-      transaction = JSON.parse(storedTransaction) as PkceTransaction;
-    } catch {
-      throw new Error('Transaction PKCE invalide.');
-    }
-
-    if (
-      !transaction.state ||
-      !transaction.nonce ||
-      !transaction.codeVerifier ||
-      transaction.state !== returnedState
-    ) {
-      sessionStorage.removeItem(this.transactionKey);
-      throw new Error('Validation state OAuth echouee.');
-    }
-
-    if (
-      !Number.isFinite(transaction.createdAt) ||
-      Date.now() - transaction.createdAt > 5 * 60 * 1000 ||
-      transaction.createdAt > Date.now()
-    ) {
-      throw new Error('Transaction PKCE expiree.');
-    }
-
-    // Le callback doit revenir sur la même origine que celle
-    // qui a créé la transaction PKCE.
-    const redirectUrl = new URL(environment.oidc.redirectUri);
-
-    if (redirectUrl.origin !== window.location.origin) {
-      throw new Error(
-        `Origine redirect_uri incorrecte : ${redirectUrl.origin}. ` +
-        `Origine actuelle : ${window.location.origin}`
-      );
-    }
+    const transaction = validateTransaction(storedTransaction, returnedState, Date.now());
 
     const discovery = await this.getDiscovery();
 
@@ -224,70 +138,27 @@ export class AuthService {
       code_verifier: transaction.codeVerifier
     });
 
-    const response = await firstValueFrom(
-      this.http.post<TokenResponse>(
-        discovery.token_endpoint,
-        body.toString(),
-        {
-          headers: new HttpHeaders({
-            'Content-Type': 'application/x-www-form-urlencoded'
-          })
-        }
-      )
-    );
-
-    if (
-      !response.access_token ||
-      !response.id_token ||
-      response.token_type?.toLowerCase() !== 'bearer' ||
-      !Number.isFinite(response.expires_in) ||
-      response.expires_in <= 0 ||
-      !response.refresh_token
-    ) {
-      throw new Error('Reponse OAuth incomplete ou invalide.');
-    }
+    const response = await this.postToken(discovery, body);
+    validateTokenResponse(response, { requireIdToken: true });
 
     // Verify ID token signature, issuer, audience, expiration and nonce.
-    const idClaims = await this.verifyJwt(
-      response.id_token,
+    const idClaims = await this.verifyToken(
+      response.id_token as string,
       discovery,
       environment.oidc.clientId
     );
 
     if (idClaims.nonce !== transaction.nonce) {
-      throw new Error('Validation nonce OpenID Connect echouee.');
+      throw new Error('Validation nonce OpenID Connect échouée.');
     }
 
     // The IAM ID token does not contain the role.
-    // Verify the access token before trusting its ADMIN claim.
-    const accessClaims = await this.verifyJwt(
-      response.access_token,
-      discovery,
-      'sbe-api'
-    );
+    // Verify the access token before trusting its ADMIN claim, and check that
+    // both tokens designate the same subject.
+    const accessClaims = await this.verifyToken(response.access_token, discovery, API_AUDIENCE);
+    const identity = requireRole(accessClaims, 'ADMIN', idClaims);
 
-    if (accessClaims.role !== 'ADMIN') {
-      throw new Error('Acces refuse : ce compte ne possede pas le role ADMIN.');
-    }
-
-    const username = accessClaims.username;
-    const name = accessClaims.name;
-
-    if (!username || !name || !accessClaims.sub) {
-      throw new Error('Informations administrateur absentes du token.');
-    }
-
-    const user: BackOfficeUser = {
-      username,
-      name,
-      role: 'ADMIN'
-    };
-
-    this.currentUser.set(user);
-    this.accessToken.set(response.access_token);
-    this.refreshToken = response.refresh_token;
-
-    this.scheduleRefresh(response.expires_in);
+    this.openSession(identity, response.access_token, response.refresh_token, response.expires_in);
   }
 
   // ----------------------------------------------------------
@@ -319,11 +190,9 @@ export class AuthService {
     }
 
     // Refresh one minute before access-token expiration.
-    const delay = Math.max(5000, (expiresInSeconds - 60) * 1000);
-
     this.refreshTimer = window.setTimeout(() => {
       void this.refreshSession();
-    }, delay);
+    }, refreshDelayMs(expiresInSeconds));
   }
 
   private async refreshSession(): Promise<void> {
@@ -333,18 +202,7 @@ export class AuthService {
     }
 
     try {
-      // Le callback doit revenir sur la même origine que celle
-    // qui a créé la transaction PKCE.
-    const redirectUrl = new URL(environment.oidc.redirectUri);
-
-    if (redirectUrl.origin !== window.location.origin) {
-      throw new Error(
-        `Origine redirect_uri incorrecte : ${redirectUrl.origin}. ` +
-        `Origine actuelle : ${window.location.origin}`
-      );
-    }
-
-    const discovery = await this.getDiscovery();
+      const discovery = await this.getDiscovery();
 
       const body = new URLSearchParams({
         grant_type: 'refresh_token',
@@ -352,58 +210,35 @@ export class AuthService {
         refresh_token: this.refreshToken
       });
 
-      const response = await firstValueFrom(
-        this.http.post<TokenResponse>(
-          discovery.token_endpoint,
-          body.toString(),
-          {
-            headers: new HttpHeaders({
-              'Content-Type': 'application/x-www-form-urlencoded'
-            })
-          }
-        )
-      );
+      const response = await this.postToken(discovery, body);
+      validateTokenResponse(response, { requireIdToken: false });
 
-      if (
-        !response.access_token ||
-        !response.refresh_token ||
-        response.token_type?.toLowerCase() !== 'bearer' ||
-        !Number.isFinite(response.expires_in) ||
-        response.expires_in <= 0
-      ) {
-        throw new Error('Reponse refresh invalide.');
-      }
-
-      const claims = await this.verifyJwt(
-        response.access_token,
-        discovery,
-        'sbe-api'
-      );
-
-      if (
-        claims.role !== 'ADMIN' ||
-        !claims.username ||
-        !claims.name ||
-        !claims.sub
-      ) {
-        throw new Error('Le token renouvele ne possede pas le role ADMIN.');
-      }
-
-      this.currentUser.set({
-        username: claims.username,
-        name: claims.name,
-        role: 'ADMIN'
-      });
-
-      this.accessToken.set(response.access_token);
+      const claims = await this.verifyToken(response.access_token, discovery, API_AUDIENCE);
+      const identity = requireRole(claims, 'ADMIN');
 
       // IAM rotates the refresh token.
-      this.refreshToken = response.refresh_token;
-
-      this.scheduleRefresh(response.expires_in);
+      this.openSession(identity, response.access_token, response.refresh_token, response.expires_in);
     } catch {
       this.expireSession();
     }
+  }
+
+  private openSession(
+    identity: AuthorizedIdentity,
+    accessToken: string,
+    refreshToken: string,
+    expiresIn: number
+  ): void {
+    this.currentUser.set({
+      username: identity.username,
+      name: identity.name,
+      role: 'ADMIN'
+    });
+
+    this.accessToken.set(accessToken);
+    this.refreshToken = refreshToken;
+
+    this.scheduleRefresh(expiresIn);
   }
 
   // ----------------------------------------------------------
@@ -411,10 +246,48 @@ export class AuthService {
   // ----------------------------------------------------------
 
   logout(): void {
+    const refreshToken = this.refreshToken;
+
     this.clearSession();
 
     if (this.isBrowser) {
+      if (refreshToken) {
+        void this.revokeRefreshToken(refreshToken);
+      }
+
       void this.router.navigateByUrl('/login');
+    }
+  }
+
+  /**
+   * Révocation RFC 7009 du refresh token auprès de l'IAM (revocation_endpoint de la
+   * découverte OIDC). Best effort : la session locale est déjà effacée, un échec réseau
+   * ne bloque pas la déconnexion. Le token n'est jamais journalisé.
+   */
+  private async revokeRefreshToken(token: string): Promise<void> {
+    try {
+      const discovery = await this.getDiscovery();
+
+      if (!discovery.revocation_endpoint) {
+        return;
+      }
+
+      const body = new URLSearchParams({
+        token,
+        token_type_hint: 'refresh_token',
+        client_id: environment.oidc.clientId
+      });
+
+      await firstValueFrom(
+        this.http.post(discovery.revocation_endpoint, body.toString(), {
+          headers: new HttpHeaders({
+            'Content-Type': 'application/x-www-form-urlencoded'
+          }),
+          responseType: 'text'
+        })
+      );
+    } catch {
+      console.warn('[OIDC] Révocation du refresh token impossible (session locale déjà fermée).');
     }
   }
 
@@ -452,7 +325,7 @@ export class AuthService {
   }
 
   // ----------------------------------------------------------
-  // OIDC DISCOVERY
+  // OIDC DISCOVERY, TOKEN ENDPOINT, JWKS
   // ----------------------------------------------------------
 
   private async getDiscovery(): Promise<OidcDiscovery> {
@@ -487,146 +360,34 @@ export class AuthService {
     return discovery;
   }
 
-  // ----------------------------------------------------------
-  // JWT RS256 SIGNATURE AND CLAIM VALIDATION
-  // ----------------------------------------------------------
+  private postToken(discovery: OidcDiscovery, body: URLSearchParams): Promise<TokenResponse> {
+    return firstValueFrom(
+      this.http.post<TokenResponse>(discovery.token_endpoint, body.toString(), {
+        headers: new HttpHeaders({
+          'Content-Type': 'application/x-www-form-urlencoded'
+        })
+      })
+    );
+  }
 
-  private async verifyJwt(
+  /** En-tête contrôlé avant tout appel réseau, puis signature RS256 et claims via le JWKS. */
+  private async verifyToken(
     token: string,
     discovery: OidcDiscovery,
-    expectedAudience: string
+    audience: string
   ): Promise<JwtClaims> {
     if (!this.isBrowser || !window.crypto?.subtle) {
       throw new Error('Web Crypto indisponible.');
     }
 
-    const parts = token.split('.');
+    decodeJwt(token);
 
-    if (parts.length !== 3) {
-      throw new Error('Format JWT invalide.');
-    }
+    const jwks = await firstValueFrom(this.http.get<JwksResponse>(discovery.jwks_uri));
 
-    const header = this.decodeJwtPart<JwtHeader>(parts[0]);
-
-    if (header.alg !== 'RS256' || !header.kid) {
-      throw new Error('Algorithme ou cle JWT non autorise.');
-    }
-
-    const claims = this.decodeJwtPart<JwtClaims>(parts[1]);
-
-    const jwks = await firstValueFrom(
-      this.http.get<JwksResponse>(discovery.jwks_uri)
-    );
-
-    const jwk = jwks.keys?.find(
-      key =>
-        key.kid === header.kid &&
-        key.use !== 'enc' &&
-        (!key.alg || key.alg === 'RS256')
-    );
-
-    if (!jwk) {
-      throw new Error('Cle publique JWT introuvable dans JWKS.');
-    }
-
-    const publicKey = await window.crypto.subtle.importKey(
-      'jwk',
-      jwk,
-      {
-        name: 'RSASSA-PKCS1-v1_5',
-        hash: 'SHA-256'
-      },
-      false,
-      ['verify']
-    );
-
-    const signingInput = new TextEncoder().encode(
-      `${parts[0]}.${parts[1]}`
-    );
-
-    const signature = this.base64UrlToBytes(parts[2]);
-
-    // Copy typed arrays into standard ArrayBuffers for WebCrypto.
-    const signatureBuffer = new ArrayBuffer(signature.byteLength);
-    new Uint8Array(signatureBuffer).set(signature);
-
-    const signingInputBuffer = new ArrayBuffer(signingInput.byteLength);
-    new Uint8Array(signingInputBuffer).set(signingInput);
-
-    const signatureValid = await window.crypto.subtle.verify(
-      'RSASSA-PKCS1-v1_5',
-      publicKey,
-      signatureBuffer,
-      signingInputBuffer
-    );
-
-    if (!signatureValid) {
-      throw new Error('Signature JWT RS256 invalide.');
-    }
-
-    const now = Math.floor(Date.now() / 1000);
-
-    const audienceValid = Array.isArray(claims.aud)
-      ? claims.aud.includes(expectedAudience)
-      : claims.aud === expectedAudience;
-
-    if (
-      claims.iss !== discovery.issuer ||
-      !audienceValid ||
-      !Number.isFinite(claims.exp) ||
-      (claims.exp as number) <= now ||
-      (claims.nbf !== undefined && claims.nbf > now)
-    ) {
-      throw new Error('Claims JWT issuer, audience ou expiration invalides.');
-    }
-
-    return claims;
-  }
-
-  // ----------------------------------------------------------
-  // CRYPTOGRAPHIC HELPERS
-  // ----------------------------------------------------------
-
-  private randomBase64Url(byteLength: number): string {
-    const bytes = new Uint8Array(byteLength);
-    window.crypto.getRandomValues(bytes);
-    return this.bytesToBase64Url(bytes);
-  }
-
-  private bytesToBase64Url(bytes: Uint8Array): string {
-    let binary = '';
-
-    for (const byte of bytes) {
-      binary += String.fromCharCode(byte);
-    }
-
-    return btoa(binary)
-      .replace(/\+/g, '-')
-      .replace(/\//g, '_')
-      .replace(/=+$/g, '');
-  }
-
-  private base64UrlToBytes(value: string): Uint8Array {
-    const base64 = value
-      .replace(/-/g, '+')
-      .replace(/_/g, '/');
-
-    const padded = base64.padEnd(
-      base64.length + ((4 - (base64.length % 4)) % 4),
-      '='
-    );
-
-    const binary = atob(padded);
-
-    return Uint8Array.from(
-      binary,
-      character => character.charCodeAt(0)
-    );
-  }
-
-  private decodeJwtPart<T>(part: string): T {
-    const bytes = this.base64UrlToBytes(part);
-    const decoded = new TextDecoder().decode(bytes);
-    return JSON.parse(decoded) as T;
+    return verifyJwt(window.crypto.subtle, token, jwks, {
+      issuer: discovery.issuer,
+      audience,
+      nowSeconds: Math.floor(Date.now() / 1000)
+    });
   }
 }

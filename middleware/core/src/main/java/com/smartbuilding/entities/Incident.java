@@ -48,6 +48,25 @@ public class Incident {
     @Column
     private String recommendation;
 
+    /**
+     * Instant de la première détection par capteur (ms), null tant qu'un signalement manuel
+     * n'a été confirmé par aucun capteur. Sert à ne déclencher qu'une fois les réactions automatiques.
+     */
+    @Column
+    private Long detectedAt;
+
+    /** Texte saisi par l'occupant lors d'un signalement manuel ; jamais réécrit. Null sinon. */
+    @Column
+    private String reportedDescription;
+
+    /** Instant du signalement manuel (ms). Null pour un incident ouvert par un capteur. */
+    @Column
+    private Long reportedAt;
+
+    /** Dernière description produite par la détection capteur. Null tant qu'aucun capteur n'a détecté. */
+    @Column
+    private String detectionDescription;
+
     public Incident() {}
 
     public String getId() { return id; }
@@ -88,4 +107,16 @@ public class Incident {
 
     public String getRecommendation() { return recommendation; }
     public void setRecommendation(String recommendation) { this.recommendation = recommendation; }
+
+    public Long getDetectedAt() { return detectedAt; }
+    public void setDetectedAt(Long detectedAt) { this.detectedAt = detectedAt; }
+
+    public String getReportedDescription() { return reportedDescription; }
+    public void setReportedDescription(String reportedDescription) { this.reportedDescription = reportedDescription; }
+
+    public Long getReportedAt() { return reportedAt; }
+    public void setReportedAt(Long reportedAt) { this.reportedAt = reportedAt; }
+
+    public String getDetectionDescription() { return detectionDescription; }
+    public void setDetectionDescription(String detectionDescription) { this.detectionDescription = detectionDescription; }
 }

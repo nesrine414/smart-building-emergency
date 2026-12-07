@@ -3,16 +3,20 @@ batch
 set pathTo=`:resolve-expression(expression=${host.path})`
 set aliasTo=`:resolve-expression(expression=${host.aliases})`
 set contentTo=`:resolve-expression(expression=${host.key}-content)`
-set spaPath=`:resolve-expression(expression=${host.path}/index.html)`
 set corsRegex=`:resolve-expression(expression="regex(pattern='^(https:\\/\\/(?:.+\\.)?${host.domains}(?::\\d{1,5})?(\\/([a-zA-Z0-9\\-_?&=%.;:+]{2,})?)*)$',value=%{i,Origin},full-match=true)"`
 set escaped=\"$corsRegex\"
 /subsystem=undertow/configuration=handler/file=${host.key}-content:add(path=$pathTo)
 /subsystem=undertow/server=default-server/host=${host.key}-host:add(alias=[$aliasTo])
 /subsystem=undertow/server=default-server/host=${host.key}-host/location=\/:add(handler=$contentTo)
 /subsystem=undertow/server=default-server/host=${host.key}-host/filter-ref=hsts-header:add(predicate="equals(%p,443)")
-/subsystem=undertow/server=default-server/host=${host.key}-host/filter-ref=http-to-https:add(predicate="equals(%p,80)")
-/subsystem=undertow/configuration=filter/error-page=spa-${host.key}-router:add(code="404",path=$spaPath)
-/subsystem=undertow/server=default-server/host=${host.key}-host/filter-ref=spa-${host.key}-router:add(predicate="true")
+# Défi HTTP-01 Let's Encrypt servi en HTTP sans redirection (handler acme-challenge : default-host.cli).
+/subsystem=undertow/server=default-server/host=${host.key}-host/filter-ref=http-to-https:add(predicate="equals(%p,80) and not path-prefix('/.well-known/acme-challenge/')")
+/subsystem=undertow/server=default-server/host=${host.key}-host/location=\/.well-known\/acme-challenge:add(handler=acme-challenge)
+# Fallback SPA et type MIME du manifeste : filtres définis par default-host.cli (spa-fallback,
+# pwa-manifest-type), mêmes règles que le Front Office. Les vrais 404 (fichiers absents, /api,
+# /iam, /ws, /.well-known) sont conservés ; les routes Angular reçoivent index.html en HTTP 200.
+/subsystem=undertow/server=default-server/host=${host.key}-host/filter-ref=spa-fallback:add
+/subsystem=undertow/server=default-server/host=${host.key}-host/filter-ref=pwa-manifest-type:add(predicate="path-suffix('.webmanifest')")
 /subsystem=undertow/server=default-server/host=${host.key}-host/filter-ref=cache-control:add(predicate="true")
 /subsystem=undertow/server=default-server/host=${host.key}-host/filter-ref=content-type-options:add(predicate="true")
 /subsystem=undertow/server=default-server/host=${host.key}-host/filter-ref="Access-Control-Allow-Origin":add(predicate=$escaped)

@@ -918,6 +918,12 @@ tbody tr:last-child td {
   background: rgba(239, 68, 68, 0.15);
 }
 
+.status-badge.stale {
+  color: #f5c66b;
+  background: rgba(245, 158, 11, 0.15);
+  margin-left: 4px;
+}
+
 .empty-state {
   padding: 28px;
   color: #9aabc1;
@@ -1414,4 +1420,34 @@ html {
 .main-content section,
 .main-content header[id] {
   scroll-margin-top: 25px;
+}
+
+.reading-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 14px;
+
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: #9aacc2;
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  select {
+    min-width: 130px;
+    padding: 6px 8px;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    border-radius: 8px;
+    background: #0f172a;
+    color: #e2e8f0;
+  }
+}
+
+.edge-unknown {
+  color: #9aacc2;
+  font-style: italic;
 }

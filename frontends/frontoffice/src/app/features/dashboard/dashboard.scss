@@ -404,6 +404,64 @@
   white-space: nowrap;
 }
 
+/* Âge de la dernière mesure (multi-Edge : sources publiant à des instants différents) */
+.reading-age {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  color: #71849e;
+  font-size: 10px;
+}
+
+.reading-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 14px;
+
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: #9aacc2;
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  select {
+    min-width: 130px;
+    padding: 6px 8px;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    border-radius: 8px;
+    background: #0f172a;
+    color: #e2e8f0;
+  }
+}
+
+.edge-unknown {
+  color: #9aacc2;
+  font-style: italic;
+}
+
+.stale-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, 0.12);
+  color: #fbbf24;
+  font-weight: 700;
+}
+
+.reading-card.reading-stale .reading-value {
+  color: #91a5bd;
+}
+
+.sensor-dot.sensor-dot-stale {
+  background: #fbbf24;
+  box-shadow: 0 0 9px rgba(251, 191, 36, 0.45);
+}
+
 .empty-state {
   grid-column: 1 / -1;
   padding: 35px 20px;

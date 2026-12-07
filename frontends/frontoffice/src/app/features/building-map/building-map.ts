@@ -15,19 +15,25 @@ export class BuildingMap {
   protected readonly buildings = this.buildingService.buildings;
   protected readonly alerts = this.alertService.alerts;
 
-  protected readonly selectedBuildingId = signal<string>('bld-01');
+  protected readonly selectedBuildingId = signal<string | null>(null);
   protected readonly selectedFloorLevel = signal<number>(1);
   protected readonly selectedRoomId = signal<string | null>(null);
 
-  protected readonly selectedBuilding = computed<BuildingView | undefined>(() =>
-    this.buildings().find(b => b.id === this.selectedBuildingId())
-  );
+  // Sans choix explicite (ou si l'identifiant n'existe pas dans les données réelles),
+  // le premier bâtiment / étage renvoyé par l'API est affiché.
+  protected readonly selectedBuilding = computed<BuildingView | undefined>(() => {
+    const list = this.buildings();
+    return list.find(b => b.id === this.selectedBuildingId()) ?? list[0];
+  });
 
-  protected readonly selectedFloor = computed(() =>
-    this.selectedBuilding()?.floors.find(
-      floor => floor.level === this.selectedFloorLevel()
-    )
-  );
+  protected readonly activeBuildingId = computed(() => this.selectedBuilding()?.id ?? null);
+
+  protected readonly selectedFloor = computed(() => {
+    const floors = this.selectedBuilding()?.floors ?? [];
+    return floors.find(floor => floor.level === this.selectedFloorLevel()) ?? floors[0];
+  });
+
+  protected readonly activeFloorLevel = computed(() => this.selectedFloor()?.level ?? null);
 
   protected readonly selectedRoom = computed(() =>
     this.selectedFloor()?.rooms.find(room => room.id === this.selectedRoomId())
@@ -40,7 +46,7 @@ export class BuildingMap {
     const roomIds = new Set(floor.rooms.map(room => room.id));
 
     return this.alerts().filter(alert =>
-      alert.buildingId === this.selectedBuildingId() &&
+      alert.buildingId === this.activeBuildingId() &&
       alert.status === 'ACTIVE' &&
       !!alert.roomId &&
       roomIds.has(alert.roomId)
@@ -70,7 +76,7 @@ export class BuildingMap {
 
   getRoomAlerts(roomId: string) {
     return this.alerts().filter(alert =>
-      alert.buildingId === this.selectedBuildingId() &&
+      alert.buildingId === this.activeBuildingId() &&
       alert.roomId === roomId &&
       alert.status === 'ACTIVE'
     );

@@ -47,6 +47,27 @@
         <scope>test</scope>
     </dependency>
 
+    <!--   Tests uniquement : implémentation JSON-B fournie par WildFly 42.0.1 à l'exécution
+           (modules yasson-3.0.5 / parsson-1.1.9). Permet d'instancier MqttListener et
+           MqttActuatorService en test et de vérifier les commandes MQTT réellement publiées.
+           Jamais embarquée dans le WAR (scope test).   -->
+    <dependency>
+        <groupId>org.eclipse</groupId>
+        <artifactId>yasson</artifactId>
+        <version>3.0.5</version>
+        <scope>test</scope>
+    </dependency>
+
+    <!--   Tests uniquement : implémentation Jakarta REST fournie par WildFly 42 à l'exécution
+           (module resteasy-core 7.0.5.Final). Permet d'appeler les ressources REST en test unitaire
+           (Response.ok(), status) pour vérifier le filtrage par bâtiment. Jamais embarquée dans le WAR.   -->
+    <dependency>
+        <groupId>org.jboss.resteasy</groupId>
+        <artifactId>resteasy-core</artifactId>
+        <version>7.0.5.Final</version>
+        <scope>test</scope>
+    </dependency>
+
 </dependencies>
 
 <build>

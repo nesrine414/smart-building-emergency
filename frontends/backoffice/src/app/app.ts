@@ -1,6 +1,7 @@
 ﻿import { Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { AuthService } from './core/auth/auth.service';
+import { AppUpdateService } from './core/pwa/app-update.service';
 
 @Component({
   selector: 'app-root',
@@ -11,6 +12,7 @@ import { AuthService } from './core/auth/auth.service';
 })
 export class App {
   protected readonly auth = inject(AuthService);
+  protected readonly appUpdate = inject(AppUpdateService);
 
   protected dismissAccessDenied(): void {
     this.auth.clearAccessDenied();

@@ -216,7 +216,14 @@ public class PushService {
                 LOG.warning("Échec notification Push. HTTP " + status);
 
                 if (status == 404 || status == 410) {
-                    LOG.warning("Abonnement Push expiré ou invalide : conservation de l'enregistrement MongoDB.");
+                    // Abonnement définitivement invalide (expiré, désabonné, ou remplacé après une rotation
+                    // de la clé VAPID) : il ne recevra plus jamais rien, il est supprimé.
+                    repository.deleteById(subscription.getEndpoint());
+                    LOG.warning("Abonnement Push expiré ou invalide (HTTP " + status + ") : supprimé.");
+                } else if (status == 401 || status == 403) {
+                    // Abonnement créé avec une autre clé VAPID (rotation) ou refus temporaire : conservé ; la PWA
+                    // le remplace à sa prochaine ouverture, l'ancien endpoint répond alors 404/410 et est supprimé.
+                    LOG.warning("Abonnement Push refusé (HTTP " + status + ", clé VAPID différente ?) : conservé.");
                 }
             }
 

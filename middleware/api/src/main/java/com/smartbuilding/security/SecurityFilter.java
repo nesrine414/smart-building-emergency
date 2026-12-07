@@ -29,6 +29,9 @@ public class SecurityFilter implements ContainerRequestFilter {
     @Inject
     private TokenValidator tokenValidator;
 
+    @Inject
+    private BuildingScopeResolver buildingScopeResolver;
+
     @Override
     public void filter(ContainerRequestContext requestContext) throws IOException {
         // Laisser passer les requêtes préliminaires CORS
@@ -76,29 +79,15 @@ public class SecurityFilter implements ContainerRequestFilter {
                     .build());
             return;
         }
-	SecurityContext originalSecurityContext = 	requestContext.getSecurityContext();
-        // Attacher le SecurityContext à la requête
-        requestContext.setSecurityContext(new SecurityContext() {
-            @Override
-            public Principal getUserPrincipal() {
-                return () -> username != null ? username : claims.getSubject();
-            }
-
-            @Override
-            public boolean isUserInRole(String r) {
-                return role != null && role.equalsIgnoreCase(r);
-            }
-
-	    @Override
-            public boolean isSecure() {
-    		return originalSecurityContext != null &&                 originalSecurityContext.isSecure();
-            }
-
-            @Override
-            public String getAuthenticationScheme() {
-                return "Bearer";
-            }
-        });
+        SecurityContext originalSecurityContext = requestContext.getSecurityContext();
+        String principal = username != null ? username : claims.getSubject();
+        // Attacher le SecurityContext à la requête, avec le périmètre de bâtiments de l'utilisateur
+        // (ADMIN : tous ; OCCUPANT : ceux de son compte) appliqué par les ressources REST.
+        requestContext.setSecurityContext(new ScopedSecurityContext(
+                principal,
+                role,
+                originalSecurityContext != null && originalSecurityContext.isSecure(),
+                buildingScopeResolver.resolve(principal, role)));
     }
 
     private boolean hasRequiredRole(String userRole, String requiredRole) {

@@ -5,6 +5,7 @@ import { Observable, of, map, tap, throwError } from 'rxjs';
 import { Incident } from '../models';
 import { RealtimeService } from './realtime.service';
 import { environment } from '../../../environments/environment';
+import { mergeById } from '../realtime/realtime-utils';
 
 @Injectable({ providedIn: 'root' })
 export class IncidentService {
@@ -16,20 +17,21 @@ export class IncidentService {
   readonly incidents = this.incidentList.asReadonly();
 
   constructor() {
-    this.refresh().subscribe({
-      error: error => console.error('Chargement incidents impossible.', error)
-    });
+    this.loadSafely();
+
+    // Données manquées pendant une coupure WebSocket : rechargement à la reconnexion.
+    this.realtime.reconnected$.subscribe(() => this.loadSafely());
 
     this.realtime.incidents$.subscribe(event => {
       const updated = this.normalize(event.data);
+      // Un événement en retard (updatedAt plus ancien) ne remplace pas la version affichée.
+      this.incidentList.update(items => this.merge(items, [updated]));
+    });
+  }
 
-      this.incidentList.update(items => {
-        const exists = items.some(item => item.id === updated.id);
-
-        return exists
-          ? items.map(item => item.id === updated.id ? updated : item)
-          : [updated, ...items];
-      });
+  private loadSafely(): void {
+    this.refresh().subscribe({
+      error: error => console.error('Chargement incidents impossible.', error?.status ?? error)
     });
   }
 
@@ -40,8 +42,13 @@ export class IncidentService {
 
     return request.pipe(
       map(items => items.map(item => this.normalize(item))),
-      tap(items => this.incidentList.set(items))
+      tap(items => this.incidentList.update(current => this.merge(current, items)))
     );
+  }
+
+  private merge(current: Incident[], incoming: Incident[]): Incident[] {
+    return mergeById(current, incoming, item => item.updatedAt)
+      .sort((a, b) => b.timestamp - a.timestamp);
   }
 
   getIncidents(status?: string): Observable<Incident[]> {
@@ -116,7 +123,7 @@ export class IncidentService {
       timestamp,
       updatedAt: Number(item.updatedAt || timestamp),
       affectedRoomIds: item.affectedRoomIds ?? [],
-      title: item.title ?? item.type.replace(/_/g, ' '),
+      title: item.title ?? (item.type ?? 'INCIDENT').replace(/_/g, ' '),
       priority: item.severity,
       buildingName: item.buildingId,
       roomName: item.roomId,

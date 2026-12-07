@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable, of, forkJoin, switchMap, map, tap } from 'rxjs';
 import { Building, BuildingView, Floor, Room, RoomView } from '../models';
 import { environment } from '../../../environments/environment';
+import { RealtimeService } from './realtime.service';
 
 @Injectable({ providedIn: 'root' })
 export class BuildingService {
@@ -13,8 +14,15 @@ export class BuildingService {
   readonly buildings = this.buildingList.asReadonly();
 
   constructor() {
+    this.loadSafely();
+
+    // Si l'API était indisponible au démarrage, la carte se remplit à la reconnexion temps réel.
+    inject(RealtimeService).reconnected$.subscribe(() => this.loadSafely());
+  }
+
+  private loadSafely(): void {
     this.refresh().subscribe({
-      error: error => console.error('Chargement bâtiments impossible', error)
+      error: error => console.error('Chargement bâtiments impossible', error?.status ?? error)
     });
   }
 

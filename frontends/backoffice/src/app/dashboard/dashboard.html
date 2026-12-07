@@ -278,6 +278,21 @@
               <p>{{ building.address }}</p>
             </div>
 
+            @if (buildings.length > 1) {
+              <div class="floor-selector">
+                <label for="building-select">Building:</label>
+                <select
+                  id="building-select"
+                  [value]="building.id"
+                  (change)="selectBuilding($any($event.target).value)"
+                >
+                  @for (item of buildings; track item.id) {
+                    <option [value]="item.id">{{ item.name }}</option>
+                  }
+                </select>
+              </div>
+            }
+
             <div class="floor-selector">
               <label for="floor-select">Floor:</label>
 
@@ -313,136 +328,35 @@
                     class="map-outline"
                   />
 
-                  <!-- OFFICE 101 -->
-                  <g>
-                    <rect
-                      x="40" y="40"
-                      width="170" height="115"
-                      rx="8"
-                      [class]="getRoomStatusClass({
-                        id: 'room-101',
-                        name: 'Office 101',
-                        type: 'OFFICE'
-                      })"
-                    />
-                    <text x="125" y="90" class="map-room-label">
-                      Office 101
+                  <!-- Salles réelles de l'étage sélectionné (GET /api/buildings/{id}/rooms).
+                       Le plan statique précédent (Office 101-103, couloir, escalier, sortie)
+                       ne correspondait à aucune donnée du backend. -->
+                  @for (room of selectedFloorRooms; track room.id; let i = $index) {
+                    @let box = roomBox(room, i);
+                    <g>
+                      <rect
+                        [attr.x]="box.x" [attr.y]="box.y"
+                        [attr.width]="box.width" [attr.height]="box.height"
+                        rx="8"
+                        [class]="getRoomStatusClass(room)"
+                      />
+                      <text [attr.x]="box.cx" [attr.y]="box.cy - 10" class="map-room-label">
+                        {{ room.name }}
+                      </text>
+                      @if (room.exit) {
+                        <text [attr.x]="box.cx" [attr.y]="box.cy + 8" class="map-room-label">
+                          ↗ {{ room.exit }}
+                        </text>
+                      }
+                      <text [attr.x]="box.cx" [attr.y]="box.cy + 28" class="map-room-icon">
+                        {{ isRoomAffected(room.id) ? '⚠' : '✓' }}
+                      </text>
+                    </g>
+                  } @empty {
+                    <text x="300" y="175" class="map-room-label">
+                      No room registered on this floor.
                     </text>
-                    <text x="125" y="115" class="map-room-icon">
-                      @if (isRoomAffected('room-101')) {
-  <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-    <path d="m12 3 10 18H2z"/>
-    <path d="M12 9v5M12 17h.01"/>
-  </svg>
-} @else {
-  <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-    <path d="m5 12 5 5L20 7"/>
-  </svg>
-}
-                    </text>
-                  </g>
-
-                  <!-- OFFICE 102 -->
-                  <g>
-                    <rect
-                      x="230" y="40"
-                      width="150" height="115"
-                      rx="8"
-                      [class]="getRoomStatusClass({
-                        id: 'room-102',
-                        name: 'Office 102',
-                        type: 'OFFICE'
-                      })"
-                    />
-                    <text x="305" y="90" class="map-room-label">
-                      Office 102
-                    </text>
-                    <text x="305" y="115" class="map-room-icon">
-                      @if (isRoomAffected('room-102')) {
-  <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-    <path d="m12 3 10 18H2z"/>
-    <path d="M12 9v5M12 17h.01"/>
-  </svg>
-} @else {
-  <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-    <path d="m5 12 5 5L20 7"/>
-  </svg>
-}
-                    </text>
-                  </g>
-
-                  <!-- OFFICE 103 -->
-                  <g>
-                    <rect
-                      x="400" y="40"
-                      width="150" height="115"
-                      rx="8"
-                      [class]="getRoomStatusClass({
-                        id: 'room-103',
-                        name: 'Office 103',
-                        type: 'OFFICE'
-                      })"
-                    />
-                    <text x="475" y="90" class="map-room-label">
-                      Office 103
-                    </text>
-                    <text x="475" y="115" class="map-room-icon">
-                      @if (isRoomAffected('room-103')) {
-  <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-    <path d="m12 3 10 18H2z"/>
-    <path d="M12 9v5M12 17h.01"/>
-  </svg>
-} @else {
-  <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-    <path d="m5 12 5 5L20 7"/>
-  </svg>
-}
-                    </text>
-                  </g>
-
-                  <!-- HALLWAY -->
-                  <g>
-                    <rect
-                      x="40" y="175"
-                      width="510" height="55"
-                      rx="8"
-                      class="room-hallway"
-                    />
-                    <text x="295" y="208" class="map-room-label">
-                      Main Hallway
-                    </text>
-                  </g>
-
-                  <!-- STAIRCASE -->
-                  <g>
-                    <rect
-                      x="40" y="250"
-                      width="160" height="60"
-                      rx="8"
-                      class="room-staircase"
-                    />
-                    <text x="120" y="285" class="map-room-label">
-                      Staircase
-                    </text>
-                  </g>
-
-                  <!-- EXIT -->
-                  <g>
-                    <rect
-                      x="400" y="250"
-                      width="150" height="60"
-                      rx="8"
-                      class="room-exit"
-                    />
-                    <text x="475" y="275" class="map-room-label">
-                      Emergency Exit
-                    </text>
-                    <text x="475" y="298" class="map-room-icon">
-                      <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-  <path d="M10 3H4v18h6M14 16l5-4-5-4M8 12h11"/>
-</svg>
-                    </text>
-                  </g>
+                  }
                 </svg>
               </div>
 
@@ -459,13 +373,7 @@
                 </div>
 
                 <div class="legend-item">
-                  <span class="legend-color exit"></span>
-                  <span>Emergency exit</span>
-                </div>
-
-                <div class="legend-item">
-                  <span class="legend-color hallway"></span>
-                  <span>Hallway</span>
+                  <span>↗ Recorded exit</span>
                 </div>
               </div>
 
@@ -559,7 +467,7 @@
           <div>
             <span class="section-eyebrow">REAL-TIME NOTIFICATIONS</span>
             <h2>Recent Alerts</h2>
-            <p>Latest dangerous sensor measurements</p>
+            <p>Latest measurements above the detection thresholds (gas, smoke, temperature)</p>
           </div>
 
           <span class="alert-counter">
@@ -579,15 +487,19 @@
 </div>
 
               <div class="alert-information">
-                <strong>High gas concentration detected</strong>
+                <strong>{{ alertTitle(alert) }}</strong>
 
                 <span>
-                  Sensor {{ alert.sensorId }} ·
+                  {{ readingLocation(alert) }} ·
+                  Sensor {{ alert.sensorId }} · {{ edgeLabel(alert) }} ·
                   {{ alert.value }} {{ alert.unit }}
                 </span>
 
                 <small>
                   {{ alert.timestamp | date:'short' }}
+                  @if (isReadingStale(alert)) {
+                    · <span class="status-badge stale">No recent update</span>
+                  }
                 </small>
               </div>
 
@@ -729,12 +641,47 @@
           </span>
         </div>
 
+        <div class="reading-filters" role="group" aria-label="Filter sensor readings">
+          <label>
+            Edge
+            <select (change)="setReadingFilter('edge', $event)" [value]="edgeFilter">
+              <option value="">All</option>
+              @for (edge of edgeOptions(readings); track edge) {
+                <option [value]="edge">{{ edge }}</option>
+              }
+              @if (hasUnknownEdge(readings)) {
+                <option [value]="UNKNOWN_EDGE_FILTER">Source not declared</option>
+              }
+            </select>
+          </label>
+          <label>
+            Room
+            <select (change)="setReadingFilter('room', $event)" [value]="roomFilter">
+              <option value="">All</option>
+              @for (room of roomOptions(readings); track room) {
+                <option [value]="room">{{ room }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            Sensor
+            <select (change)="setReadingFilter('sensor', $event)" [value]="sensorFilter">
+              <option value="">All</option>
+              @for (sensor of sensorOptions(readings); track sensor) {
+                <option [value]="sensor">{{ sensor }}</option>
+              }
+            </select>
+          </label>
+        </div>
+
         <div class="table-wrapper">
           <table>
             <thead>
               <tr>
                 <th>Sensor Type</th>
                 <th>Measured Value</th>
+                <th>Location</th>
+                <th>Edge</th>
                 <th>Sensor ID</th>
                 <th>Date & Time</th>
                 <th>Status</th>
@@ -742,7 +689,7 @@
             </thead>
 
             <tbody>
-              @for (reading of getSortedReadings(readings); track trackReading($index, reading)) {
+              @for (reading of getFilteredReadings(readings); track trackReading($index, reading)) {
                 <tr>
                   <td>
                     <span class="sensor-type">
@@ -751,9 +698,17 @@
                   </td>
 
                   <td>
-                    <strong [class.gas-alert]="isGasAlert(reading)">
+                    <strong [class.gas-alert]="isReadingAlert(reading)">
                       {{ reading.value }} {{ reading.unit }}
                     </strong>
+                  </td>
+
+                  <td>
+                    {{ readingLocation(reading) }}
+                  </td>
+
+                  <td class="sensor-id" [class.edge-unknown]="!reading.edgeId">
+                    {{ edgeLabel(reading) }}
                   </td>
 
                   <td class="sensor-id">
@@ -765,7 +720,7 @@
                   </td>
 
                   <td>
-                    @if (isGasAlert(reading)) {
+                    @if (isReadingAlert(reading)) {
                       <span class="status-badge danger">
                         High alert
                       </span>
@@ -774,11 +729,16 @@
                         Normal
                       </span>
                     }
+                    @if (isReadingStale(reading)) {
+                      <span class="status-badge stale">
+                        No recent update
+                      </span>
+                    }
                   </td>
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="5" class="empty-state">
+                  <td colspan="7" class="empty-state">
                     No sensor readings available.
                   </td>
                 </tr>

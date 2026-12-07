@@ -13,13 +13,48 @@ import { AsyncPipe, DatePipe, isPlatformBrowser } from '@angular/common';
 
 import {
   interval,
+  merge,
   startWith,
   switchMap,
   shareReplay,
   Subscription,
   catchError,
-  of
+  filter,
+  map,
+  of,
+  scan
 } from 'rxjs';
+
+import {
+  ParsedRealtimeMessage,
+  STALE_READING_MS,
+  UNKNOWN_EDGE_FILTER,
+  distinctEdges,
+  edgeLabel,
+  filterReadings,
+  isStale,
+  latestByKey,
+  mergeHistory as mergeReadingHistory,
+  readingKey,
+  isAlertReading,
+} from '../core/realtime/realtime-utils';
+
+/** Taille de l'historique affiché (identique à GET /api/readings?limit=50). */
+const READING_HISTORY_SIZE = 50;
+
+type ReadingsUpdate = (current: SensorReading[]) => SensorReading[];
+
+/**
+ * Historique : les READING_HISTORY_SIZE mesures les plus récentes, plus la dernière de chaque capteur.
+ * Sans cela, avec plusieurs Edge (7,5 mesures/s pour 3 Edge x 5 types toutes les 2 s), un Edge qui se
+ * tait sortait de la fenêtre en quelques secondes : capteurs, valeurs et alertes en cours disparaissaient.
+ */
+function mergeHistory(
+  current: SensorReading[],
+  incoming: SensorReading[]
+): SensorReading[] {
+  return mergeReadingHistory(current, incoming, READING_HISTORY_SIZE);
+}
 
 import { ReadingService } from '../services/reading.service';
 import { SensorReading } from '../models/sensor-reading.model';
@@ -102,11 +137,34 @@ export class Dashboard implements AfterViewInit, OnDestroy {
     );
   }
 
-  readings$ = this.readingService.watchReadings().pipe(
-    catchError(error => {
-      console.error('Erreur lors de la récupération des mesures :', error);
-      return of([]);
-    }),
+  // Historique des mesures : chargement REST périodique + événements WebSocket "reading"
+  // appliqués immédiatement (mise à jour sans rechargement, même entre deux requêtes).
+  readings$ = merge(
+    this.readingService.watchReadings().pipe(
+      map((list): ReadingsUpdate => current => mergeHistory(current, list ?? []))
+    ),
+    // Dernière mesure de chaque capteur/Edge : au démarrage et après chaque reconnexion WebSocket
+    // (mesures publiées pendant la coupure, Edge silencieux), quelle que soit la fenêtre de 50.
+    merge(of(null), this.realtimeService.reconnected$).pipe(
+      switchMap(() => this.readingService.getLatestPerSensor().pipe(
+        catchError(error => {
+          console.error('Chargement des dernières mesures impossible :', error?.status ?? error);
+          return of([] as SensorReading[]);
+        })
+      )),
+      map((list): ReadingsUpdate => current => mergeHistory(current, list ?? []))
+    ),
+    this.realtimeService.events$.pipe(
+      filter((event): event is Extract<ParsedRealtimeMessage, { kind: 'reading' }> =>
+        event.kind === 'reading'
+      ),
+      map((event): ReadingsUpdate => current =>
+        mergeHistory(current, [event.data as unknown as SensorReading])
+      )
+    )
+  ).pipe(
+    scan((current: SensorReading[], update: ReadingsUpdate) => update(current), []),
+    startWith([] as SensorReading[]),
     shareReplay({ bufferSize: 1, refCount: true })
   );
 
@@ -114,6 +172,7 @@ export class Dashboard implements AfterViewInit, OnDestroy {
   // BUILDING MAP
   // ==============================
 
+  buildings: Building[] = [];
   building: Building | null = null;
   buildingError = '';
   selectedFloorId = '';
@@ -135,51 +194,84 @@ export class Dashboard implements AfterViewInit, OnDestroy {
   loadBuilding(): void {
     this.buildingService.getBuildings().subscribe({
       next: buildings => {
-        this.building = buildings[0] ?? null;
-
-        if (this.building) {
-          this.selectedFloorId =
-            this.building.floors[0]?.id ?? '';
-        }
-
+        this.buildings = buildings;
+        // Conserver le bâtiment choisi lors d'un rechargement (reconnexion temps réel).
+        const keep = this.building
+          ? buildings.find(item => item.id === this.building?.id)
+          : undefined;
+        this.applyBuilding(keep ?? buildings[0] ?? null, !keep);
         this.buildingError = '';
-        console.log('Bâtiment chargé :', this.building);
       },
       error: error => {
-        console.error('Erreur de chargement du bâtiment :', error);
+        console.error('Erreur de chargement du bâtiment :', error?.status ?? error);
         this.buildingError = 'Impossible de charger le bâtiment.';
       }
     });
+  }
+
+  selectBuilding(buildingId: string): void {
+    this.applyBuilding(this.buildings.find(item => item.id === buildingId) ?? null, true);
+  }
+
+  private applyBuilding(building: Building | null, resetFloor: boolean): void {
+    this.building = building;
+
+    if (!building) {
+      this.selectedFloorId = '';
+      return;
+    }
+
+    const floors = building.floors;
+    if (resetFloor || !floors.some(floor => floor.id === this.selectedFloorId)) {
+      // Premier étage possédant des salles (les étages déclarés peuvent être vides).
+      this.selectedFloorId =
+        (floors.find(floor => floor.rooms.length > 0) ?? floors[0])?.id ?? '';
+    }
   }
 
   selectFloor(floorId: string): void {
     this.selectedFloorId = floorId;
   }
 
+  /** Vrai si l'entité (mesure ou incident) appartient au bâtiment affiché (ou n'indique pas de bâtiment). */
+  private inCurrentBuilding(item: { buildingId?: string | null }): boolean {
+    return !item.buildingId || !this.building || item.buildingId === this.building.id;
+  }
+
+  /** « Bâtiment · Floor N · Office X » d'après /api/buildings ; identifiants bruts sinon. */
+  readingLocation(reading: { buildingId?: string; roomId?: string }): string {
+    for (const building of this.buildings) {
+      if (reading.buildingId && building.id !== reading.buildingId) continue;
+      for (const floor of building.floors) {
+        const room = floor.rooms.find(item => item.id === reading.roomId);
+        if (room) {
+          return `${building.name} · ${floor.name} · ${room.name}`;
+        }
+      }
+    }
+    return [reading.buildingId, reading.roomId].filter(Boolean).join(' · ') || '—';
+  }
+
   isRoomAffected(roomId: string): boolean {
-    const hasActiveIncident = this.incidents.some(incident => {
-      const active =
-        incident.status === 'OPEN' ||
-        incident.status === 'ACKNOWLEDGED';
+    const hasActiveIncident = this.getRoomIncidents(roomId).length > 0;
 
-      return active && (
-        incident.roomId === roomId ||
-        incident.affectedRoomIds?.includes(roomId)
-      );
-    });
-
-    const hasGasAlert = this.getLatestReadingsBySensor(
+    // Seules les mesures du bâtiment affiché comptent : deux bâtiments peuvent
+    // posséder une salle de même identifiant.
+    const hasReadingAlert = this.getLatestReadingsBySensor(
       this.currentReadings
     ).some(reading =>
       reading.roomId === roomId &&
-      this.isGasAlert(reading)
+      this.inCurrentBuilding(reading) &&
+      this.isReadingAlert(reading)
     );
 
-    return hasActiveIncident || hasGasAlert;
+    return hasActiveIncident || hasReadingAlert;
   }
 
   getRoomIncidents(roomId: string): Incident[] {
     return this.incidents.filter(incident => {
+      if (!this.inCurrentBuilding(incident)) return false;
+
       const active =
         incident.status === 'OPEN' ||
         incident.status === 'ACKNOWLEDGED';
@@ -199,6 +291,48 @@ export class Dashboard implements AfterViewInit, OnDestroy {
     return this.isRoomAffected(room.id)
       ? 'room-danger'
       : 'room-safe';
+  }
+
+  /**
+   * Position d'une salle sur le plan SVG (viewBox 600 x 350).
+   * Les coordonnées Room (x, y, width, height) du backend sont exprimées dans un repère
+   * 100 x 60, comme sur la carte du Front Office. Sans coordonnées valides,
+   * les salles sont réparties sur une grille de 3 colonnes.
+   */
+  roomBox(room: BuildingRoom, index: number): {
+    x: number; y: number; width: number; height: number; cx: number; cy: number;
+  } {
+    const originX = 30;
+    const originY = 30;
+    const areaWidth = 540;
+    const areaHeight = 290;
+
+    const hasCoordinates =
+      Number.isFinite(room.x) && Number.isFinite(room.y) &&
+      (room.width ?? 0) > 0 && (room.height ?? 0) > 0;
+
+    let x: number;
+    let y: number;
+    let width: number;
+    let height: number;
+
+    if (hasCoordinates) {
+      x = originX + (room.x as number) * (areaWidth / 100);
+      y = originY + (room.y as number) * (areaHeight / 60);
+      width = (room.width as number) * (areaWidth / 100);
+      height = (room.height as number) * (areaHeight / 60);
+    } else {
+      const columns = 3;
+      const rows = Math.max(1, Math.ceil(this.selectedFloorRooms.length / columns));
+      const cellWidth = areaWidth / columns;
+      const cellHeight = areaHeight / rows;
+      x = originX + (index % columns) * cellWidth + 6;
+      y = originY + Math.floor(index / columns) * cellHeight + 6;
+      width = cellWidth - 12;
+      height = cellHeight - 12;
+    }
+
+    return { x, y, width, height, cx: x + width / 2, cy: y + height / 2 };
   }
 
   getAffectedRoomCount(): number {
@@ -234,7 +368,6 @@ export class Dashboard implements AfterViewInit, OnDestroy {
   loadIncidents(notifyNew = false): void {
     this.incidentService.getIncidents().subscribe({
       next: data => {
-        console.log('Incidents récupérés depuis API :', data);
 
         if (!this.initialIncidentsLoaded) {
           data.forEach(incident => {
@@ -333,11 +466,22 @@ export class Dashboard implements AfterViewInit, OnDestroy {
 
     this.realtimeService.connect();
 
+    // Les mesures temps réel sont intégrées par readings$ ; les actionneurs par
+    // ActuatorControlComponent. Seuls les événements "incident" rechargent les incidents
+    // (auparavant, chaque mesure déclenchait un GET /api/incidents).
     this.realtimeSubscription =
-      this.realtimeService.events$.subscribe(event => {
-        console.log('Événement WebSocket reçu :', event);
+      this.realtimeService.events$
+        .pipe(filter(event => event.kind === 'incident'))
+        .subscribe(() => this.loadIncidents(true));
+
+    // Après une coupure WebSocket : rechargement des incidents (et des bâtiments, si l'API
+    // était indisponible au démarrage). Les mesures sont couvertes par le polling.
+    this.realtimeSubscription.add(
+      this.realtimeService.reconnected$.subscribe(() => {
         this.loadIncidents(true);
-      });
+        this.loadBuilding();
+      })
+    );
   }
 
   // ==============================
@@ -354,27 +498,12 @@ export class Dashboard implements AfterViewInit, OnDestroy {
   // LATEST READINGS
   // ==============================
 
+  // Clé bâtiment + salle + sensorId : deux Edge peuvent publier le même sensorId
+  // dans des salles différentes sans que leurs mesures soient fusionnées.
   private getLatestReadingsBySensor(
     readings: SensorReading[]
   ): SensorReading[] {
-
-    const latestBySensor = new Map<string, SensorReading>();
-
-    for (const reading of readings) {
-      if (!reading.sensorId) continue;
-
-      const current = latestBySensor.get(reading.sensorId);
-
-      if (
-        !current ||
-        this.toMilliseconds(reading.timestamp) >
-        this.toMilliseconds(current.timestamp)
-      ) {
-        latestBySensor.set(reading.sensorId, reading);
-      }
-    }
-
-    return Array.from(latestBySensor.values());
+    return latestByKey(readings);
   }
 
   // ==============================
@@ -507,22 +636,37 @@ export class Dashboard implements AfterViewInit, OnDestroy {
   }
 
   // ==============================
-  // GAS ALERTS
+  // ALERTES PAR MESURE
   // ==============================
 
-  isGasAlert(reading: SensorReading): boolean {
-    return reading.type === 'GAS' && reading.value > 1000;
+  /** Mesure au-delà du seuil du moteur de détection (GAS > 1000 ppm, SMOKE > 300 ppm, TEMPERATURE > 45 °C). */
+  isReadingAlert(reading: SensorReading): boolean {
+    return isAlertReading(reading);
+  }
+
+  alertTitle(reading: SensorReading): string {
+    switch (reading.type) {
+      case 'GAS': return 'High gas concentration detected';
+      case 'SMOKE': return 'Smoke above alert threshold';
+      case 'TEMPERATURE': return 'Temperature above alert threshold';
+      default: return 'Abnormal measurement';
+    }
+  }
+
+  /** Capteur muet depuis plus de STALE_READING_MS (Edge déconnecté ?) : valeur affichée mais signalée. */
+  isReadingStale(reading: SensorReading): boolean {
+    return isStale(reading, Date.now(), STALE_READING_MS);
   }
 
   countAlerts(readings: SensorReading[]): number {
     return this.getLatestReadingsBySensor(readings).filter(
-      reading => this.isGasAlert(reading)
+      reading => this.isReadingAlert(reading)
     ).length;
   }
 
   getLatestAlerts(readings: SensorReading[]): SensorReading[] {
     return this.getLatestReadingsBySensor(readings).filter(
-      reading => this.isGasAlert(reading)
+      reading => this.isReadingAlert(reading)
     );
   }
 
@@ -534,7 +678,7 @@ export class Dashboard implements AfterViewInit, OnDestroy {
     return new Set(
       readings
         .filter(reading => reading.sensorId)
-        .map(reading => reading.sensorId)
+        .map(reading => readingKey(reading))
     ).size;
   }
 
@@ -549,39 +693,53 @@ export class Dashboard implements AfterViewInit, OnDestroy {
     ).length;
   }
 
+  // (getCurrentValue / getCurrentUnit / getBarWidth retirés : inutilisés par le gabarit, et ils
+  // renvoyaient la dernière mesure d'un type tous Edge confondus — trompeur en multi-Edge.)
+
   // ==============================
-  // CURRENT VALUES
+  // FILTRES (Edge, salle, capteur ; le bâtiment est celui sélectionné)
   // ==============================
 
-  getCurrentValue(readings: SensorReading[], type: string): number {
-    const latest = readings
-      .filter(reading => reading.type === type)
-      .slice()
-      .sort((a, b) =>
-        this.toMilliseconds(b.timestamp) -
-        this.toMilliseconds(a.timestamp)
-      )[0];
+  readonly edgeLabel = edgeLabel;
+  readonly UNKNOWN_EDGE_FILTER = UNKNOWN_EDGE_FILTER;
+  edgeFilter = '';
+  roomFilter = '';
+  sensorFilter = '';
 
-    return latest?.value ?? 0;
+  edgeOptions(readings: SensorReading[]): string[] {
+    return distinctEdges(readings);
   }
 
-  getCurrentUnit(readings: SensorReading[], type: string): string {
-    const latest = readings
-      .filter(reading => reading.type === type)
-      .slice()
-      .sort((a, b) =>
-        this.toMilliseconds(b.timestamp) -
-        this.toMilliseconds(a.timestamp)
-      )[0];
-
-    return latest?.unit ?? '';
+  hasUnknownEdge(readings: SensorReading[]): boolean {
+    return readings.some(reading => !reading.edgeId);
   }
 
-  getBarWidth(readings: SensorReading[], type: string): number {
-    const value = this.getCurrentValue(readings, type);
-    const maximum = type === 'GAS' ? 2000 : 50;
+  roomOptions(readings: SensorReading[]): string[] {
+    return [...new Set(readings
+      .filter(reading => this.inCurrentBuilding(reading))
+      .map(reading => reading.roomId)
+      .filter((room): room is string => !!room))].sort();
+  }
 
-    return Math.min(100, Math.max(0, (value / maximum) * 100));
+  sensorOptions(readings: SensorReading[]): string[] {
+    return [...new Set(filterReadings(readings, { roomId: this.roomFilter })
+      .filter(reading => this.inCurrentBuilding(reading))
+      .map(reading => reading.sensorId))].sort();
+  }
+
+  setReadingFilter(kind: 'edge' | 'room' | 'sensor', event: Event): void {
+    const value = (event.target as HTMLSelectElement).value;
+    if (kind === 'edge') this.edgeFilter = value;
+    if (kind === 'room') { this.roomFilter = value; this.sensorFilter = ''; }
+    if (kind === 'sensor') this.sensorFilter = value;
+  }
+
+  /** Historique filtré (Edge, bâtiment sélectionné, salle, capteur), du plus récent au plus ancien. */
+  getFilteredReadings(readings: SensorReading[]): SensorReading[] {
+    return this.getSortedReadings(
+      filterReadings(readings, { edgeId: this.edgeFilter, roomId: this.roomFilter, sensorId: this.sensorFilter })
+        .filter(reading => this.inCurrentBuilding(reading))
+    );
   }
 
   // ==============================

@@ -4,6 +4,7 @@ import { SwPush } from '@angular/service-worker';
 import { Router } from '@angular/router';
 import { firstValueFrom, take } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { checkSubscriptionKey } from '../pwa/push-key';
 
 export interface PushLocation {
   buildingId: string;
@@ -22,6 +23,8 @@ export class PushNotificationService {
   private readonly router = inject(Router);
   private readonly pushUrl = `${environment.apiUrl}/push`;
   private readonly storageKey = 'smart-building-push-endpoint';
+  private readonly locationKey = 'smart-building-push-location';
+  private keySyncRunning = false;
 
   readonly isSupported = this.swPush.isEnabled;
   readonly isSubscribed = signal(false);
@@ -39,9 +42,11 @@ export class PushNotificationService {
             ? localStorage.getItem(this.storageKey)
             : null;
 
-        this.isSubscribed.set(
-          !!subscription && savedEndpoint === subscription.endpoint
-        );
+        const subscribed = !!subscription && savedEndpoint === subscription.endpoint;
+        this.isSubscribed.set(subscribed);
+        if (subscribed && subscription) {
+          void this.syncWithServerKey(subscription);
+        }
       },
       error: error => console.warn('Lecture abonnement Push impossible.', error)
     });
@@ -115,38 +120,22 @@ export class PushNotificationService {
         throw new Error('La clé publique VAPID est vide côté serveur.');
       }
 
-      let subscription = await firstValueFrom(
+      const existing = await firstValueFrom(
         this.swPush.subscription.pipe(take(1))
       );
 
-      if (!subscription) {
-        subscription = await this.swPush.requestSubscription({
-          serverPublicKey: publicKey
-        });
+      if (
+        existing &&
+        checkSubscriptionKey(existing.options?.applicationServerKey, publicKey) === 'rotated'
+      ) {
+        // Abonnement créé avec une ancienne clé du serveur : remplacé (sinon plus aucune notification).
+        await this.replaceSubscription(existing, publicKey, location);
+      } else {
+        const subscription =
+          existing ??
+          (await this.swPush.requestSubscription({ serverPublicKey: publicKey }));
+        await this.register(subscription, location);
       }
-
-      const json = subscription.toJSON();
-      const p256dh = json.keys?.['p256dh'];
-      const auth = json.keys?.['auth'];
-
-      if (!subscription.endpoint || !p256dh || !auth) {
-        throw new Error('Abonnement navigateur incomplet.');
-      }
-
-      await firstValueFrom(
-        this.http.post(`${this.pushUrl}/subscriptions`, {
-          subscription: {
-            endpoint: subscription.endpoint,
-            keys: { p256dh, auth }
-          },
-          buildingId: location.buildingId,
-          floor: location.floor,
-          roomId: location.roomId
-        })
-      );
-
-      localStorage.setItem(this.storageKey, subscription.endpoint);
-      this.isSubscribed.set(true);
       this.successMessage.set(
         'Notifications activées pour la salle sélectionnée.'
       );
@@ -170,6 +159,109 @@ export class PushNotificationService {
       }
     } finally {
       this.isBusy.set(false);
+    }
+  }
+
+  /**
+   * Au démarrage : si la clé publique du serveur a changé depuis l'abonnement, réabonne automatiquement
+   * (permission déjà accordée, salle connue) ou affiche qu'il faut réactiver les notifications. Jamais de
+   * désactivation silencieuse. Serveur injoignable : nouvel essai au retour du réseau.
+   */
+  private async syncWithServerKey(subscription: PushSubscription): Promise<void> {
+    if (this.keySyncRunning) return;
+    this.keySyncRunning = true;
+    try {
+      let publicKey: string | undefined;
+      try {
+        publicKey = (
+          await firstValueFrom(this.http.get<PublicKeyResponse>(`${this.pushUrl}/public-key`))
+        ).publicKey?.trim();
+      } catch {
+        if (typeof window !== 'undefined') {
+          window.addEventListener('online', () => void this.syncWithServerKey(subscription), { once: true });
+        }
+        return;
+      }
+
+      if (!publicKey || checkSubscriptionKey(subscription.options?.applicationServerKey, publicKey) !== 'rotated') {
+        return;
+      }
+
+      const location = this.savedLocation();
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && location) {
+        try {
+          await this.replaceSubscription(subscription, publicKey, location);
+          this.successMessage.set('Notifications réactivées automatiquement (clé du serveur renouvelée).');
+          return;
+        } catch (error) {
+          console.warn('Réabonnement Push automatique impossible.', error);
+        }
+      }
+
+      localStorage.removeItem(this.storageKey);
+      this.isSubscribed.set(false);
+      this.errorMessage.set(
+        'Les notifications doivent être réactivées : la clé de notification du serveur a été renouvelée.'
+      );
+    } finally {
+      this.keySyncRunning = false;
+    }
+  }
+
+  /** Retire l'ancien abonnement (serveur puis navigateur) et en crée un avec la clé actuelle. */
+  private async replaceSubscription(
+    old: PushSubscription,
+    publicKey: string,
+    location: PushLocation
+  ): Promise<void> {
+    try {
+      await firstValueFrom(
+        this.http.delete(`${this.pushUrl}/subscriptions`, {
+          params: new HttpParams().set('endpoint', old.endpoint)
+        })
+      );
+    } catch {
+      // Enregistrement serveur déjà absent ou serveur injoignable : le serveur supprime les abonnements
+      // définitivement invalides (HTTP 404/410) au prochain envoi.
+    }
+    await this.swPush.unsubscribe();
+    const subscription = await this.swPush.requestSubscription({ serverPublicKey: publicKey });
+    await this.register(subscription, location);
+  }
+
+  /** Enregistre l'abonnement côté serveur (identifiant : endpoint, donc sans doublon) et le mémorise. */
+  private async register(subscription: PushSubscription, location: PushLocation): Promise<void> {
+    const json = subscription.toJSON();
+    const p256dh = json.keys?.['p256dh'];
+    const auth = json.keys?.['auth'];
+
+    if (!subscription.endpoint || !p256dh || !auth) {
+      throw new Error('Abonnement navigateur incomplet.');
+    }
+
+    await firstValueFrom(
+      this.http.post(`${this.pushUrl}/subscriptions`, {
+        subscription: {
+          endpoint: subscription.endpoint,
+          keys: { p256dh, auth }
+        },
+        buildingId: location.buildingId,
+        floor: location.floor,
+        roomId: location.roomId
+      })
+    );
+
+    localStorage.setItem(this.storageKey, subscription.endpoint);
+    localStorage.setItem(this.locationKey, JSON.stringify(location));
+    this.isSubscribed.set(true);
+  }
+
+  private savedLocation(): PushLocation | null {
+    try {
+      const value = JSON.parse(localStorage.getItem(this.locationKey) ?? 'null') as PushLocation | null;
+      return value && value.buildingId && value.roomId && Number.isInteger(value.floor) ? value : null;
+    } catch {
+      return null;
     }
   }
 
@@ -205,6 +297,7 @@ export class PushNotificationService {
       }
 
       localStorage.removeItem(this.storageKey);
+      localStorage.removeItem(this.locationKey);
       this.isSubscribed.set(false);
       this.successMessage.set('Notifications désactivées sur ce navigateur.');
     } catch (error) {

@@ -80,5 +80,9 @@
     <p class="message" *ngIf="pushMessage">
       {{ pushMessage }}
     </p>
+
+    <p class="message" *ngIf="pushReactivation()">
+      {{ pushReactivation() }}
+    </p>
   </div>
 </section>

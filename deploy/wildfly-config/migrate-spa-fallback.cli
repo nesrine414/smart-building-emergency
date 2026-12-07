@@ -1,0 +1,80 @@
+# Migration d'un serveur WildFly 42.0.1.Final DÉJÀ configuré par les anciennes versions de
+# default-host.cli et add-host.cli (filtres error-page spa-*-router) vers la configuration actuelle :
+#   - fallback SPA en HTTP 200 limité aux routes Angular (filtre spa-fallback) ;
+#   - type MIME application/manifest+json pour manifest.webmanifest (filtre pwa-manifest-type) ;
+#   - redirection HTTP -> HTTPS conservant la chaîne de requête (%q) ;
+#   - retrait des préfixes /api et /iam limité au HTTPS (la redirection HTTP garde le préfixe) ;
+#   - racine du Back Office = ${host.path} (admin-host-prod.properties : /var/opt/wildfly/www/admin).
+# Un serveur installé avec les fichiers actuels n'a pas besoin de cette migration.
+# Non modifiés : locations /.well-known/acme-challenge, prédicats des filtres http-to-https (avec
+# l'exclusion ACME), filtre HSTS, cibles des filtres strip-*-prefix et hôtes api/iam (la CIBLE de
+# http-to-https change : https://%v%U -> https://%v%U%q ; le PRÉDICAT des strip-* ne vise plus que le port 443).
+#
+# Idempotent (chaque étape vérifie l'état avant d'agir) ; à lancer avec les propriétés du Back Office :
+#   sudo -u wildfly /opt/wildfly/bin/jboss-cli.sh --connect \
+#     --properties=deploy/wildfly-config/admin-host-prod.properties \
+#     --file=deploy/wildfly-config/migrate-spa-fallback.cli
+# Vérification ensuite : node frontends/tools/check-undertow-spa.mjs --out docs/evidence-<date>
+
+# 1. Retrait des anciens fallbacks par page d'erreur (statut 404, HTML servi pour les fichiers absents).
+if (outcome == success) of /subsystem=undertow/server=default-server/host=default-host/filter-ref=spa-default-router:read-resource
+    /subsystem=undertow/server=default-server/host=default-host/filter-ref=spa-default-router:remove
+end-if
+if (outcome == success) of /subsystem=undertow/configuration=filter/error-page=spa-default-router:read-resource
+    /subsystem=undertow/configuration=filter/error-page=spa-default-router:remove
+end-if
+if (outcome == success) of /subsystem=undertow/server=default-server/host=${host.key}-host/filter-ref=spa-${host.key}-router:read-resource
+    /subsystem=undertow/server=default-server/host=${host.key}-host/filter-ref=spa-${host.key}-router:remove
+end-if
+if (outcome == success) of /subsystem=undertow/configuration=filter/error-page=spa-${host.key}-router:read-resource
+    /subsystem=undertow/configuration=filter/error-page=spa-${host.key}-router:remove
+end-if
+
+# 2. Fallback SPA (identique à default-host.cli).
+# /.well-known est exclu : les jetons ACME (sans extension) ne sont jamais réécrits en index.html.
+# Si le filtre existe déjà (serveur migré avec une version antérieure), l'expression est mise à jour.
+if (outcome != success) of /subsystem=undertow/configuration=filter/expression-filter=spa-fallback:read-resource
+    /subsystem=undertow/configuration=filter/expression-filter=spa-fallback:add(expression="equals(%p,443) and not path-prefix('/api','/iam','/ws','/.well-known') and not regex('[.][A-Za-z0-9]+$') -> rewrite('/index.html')")
+else
+    /subsystem=undertow/configuration=filter/expression-filter=spa-fallback:write-attribute(name=expression,value="equals(%p,443) and not path-prefix('/api','/iam','/ws','/.well-known') and not regex('[.][A-Za-z0-9]+$') -> rewrite('/index.html')")
+end-if
+if (outcome != success) of /subsystem=undertow/server=default-server/host=default-host/filter-ref=spa-fallback:read-resource
+    /subsystem=undertow/server=default-server/host=default-host/filter-ref=spa-fallback:add
+end-if
+if (outcome != success) of /subsystem=undertow/server=default-server/host=${host.key}-host/filter-ref=spa-fallback:read-resource
+    /subsystem=undertow/server=default-server/host=${host.key}-host/filter-ref=spa-fallback:add
+end-if
+
+# 3. Type MIME du manifeste PWA.
+if (outcome != success) of /subsystem=undertow/configuration=filter/response-header=pwa-manifest-type:read-resource
+    /subsystem=undertow/configuration=filter/response-header=pwa-manifest-type:add(header-name=Content-Type,header-value="application/manifest+json")
+end-if
+if (outcome != success) of /subsystem=undertow/server=default-server/host=default-host/filter-ref=pwa-manifest-type:read-resource
+    /subsystem=undertow/server=default-server/host=default-host/filter-ref=pwa-manifest-type:add(predicate="path-suffix('.webmanifest')")
+end-if
+if (outcome != success) of /subsystem=undertow/server=default-server/host=${host.key}-host/filter-ref=pwa-manifest-type:read-resource
+    /subsystem=undertow/server=default-server/host=${host.key}-host/filter-ref=pwa-manifest-type:add(predicate="path-suffix('.webmanifest')")
+end-if
+
+# 4. Redirection HTTP -> HTTPS avec la chaîne de requête.
+/subsystem=undertow/configuration=filter/rewrite=http-to-https:write-attribute(name=target,value="https://%v%U%q")
+
+# 4 bis. Retrait des préfixes /api et /iam limité au HTTPS (identique à add-api.cli).
+# Les filtres http-to-https et strip-*-prefix ont la même priorité : leur ordre n'est pas garanti.
+# Quand le retrait passe en premier, la redirection HTTP perd le préfixe (production, 2026-12-06 :
+# http://iam.sbe-team.me/iam/api/oauth2/authorize -> https://iam.sbe-team.me/api/oauth2/authorize).
+# En HTTP tout est redirigé (sauf ACME, hors /api et /iam) : le retrait n'y sert à rien.
+if (outcome == success) of /subsystem=undertow/server=default-server/host=api-host/filter-ref=strip-api-prefix:read-resource
+    /subsystem=undertow/server=default-server/host=api-host/filter-ref=strip-api-prefix:write-attribute(name=predicate,value="regex(pattern='^443/api/(.*)',value=%p%R)")
+end-if
+if (outcome == success) of /subsystem=undertow/server=default-server/host=iam-host/filter-ref=strip-iam-prefix:read-resource
+    /subsystem=undertow/server=default-server/host=iam-host/filter-ref=strip-iam-prefix:write-attribute(name=predicate,value="regex(pattern='^443/iam/(.*)',value=%p%R)")
+end-if
+
+# 5. Racine du Back Office alignée sur deploy/server/deploy-app.sh (front_dest backoffice).
+# Même méthode que add-host.cli : la propriété est résolue côté CLI (entre guillemets, "${host.path}"
+# serait transmis tel quel au serveur, qui ne la connaît pas : WFLYCTL0211, constaté sur 42.0.1).
+set adminPath=`:resolve-expression(expression=${host.path})`
+/subsystem=undertow/configuration=handler/file=${host.key}-content:write-attribute(name=path,value=$adminPath)
+
+reload

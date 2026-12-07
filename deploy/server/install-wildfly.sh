@@ -3,7 +3,7 @@
 #
 #     sudo bash deploy/server/install-wildfly.sh                      # version par défaut
 #     sudo WILDFLY_VERSION=41.0.1.Final bash deploy/server/install-wildfly.sh
-#     sudo WILDFLY_TARBALL=/tmp/wildfly-42.0.0.Final.tar.gz bash deploy/server/install-wildfly.sh
+#     sudo WILDFLY_TARBALL=/tmp/wildfly-42.0.1.Final.tar.gz bash deploy/server/install-wildfly.sh
 #
 # Prendre la MÊME version que sur le PC de la personne 2 (celle avec laquelle api.war et iam.war
 # ont été testés). Relançable : ce qui est déjà en place n'est pas refait.

@@ -1,7 +1,10 @@
 {
-  "name": "client-pwa",
-  "short_name": "client-pwa",
+  "name": "SafeBuilding",
+  "short_name": "SafeBuilding",
+  "description": "Smart Building Emergency — occupant safety dashboard",
   "display": "standalone",
+  "theme_color": "#0f172a",
+  "background_color": "#0f172a",
   "scope": "./",
   "start_url": "./",
   "icons": [
