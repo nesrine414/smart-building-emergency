@@ -26,7 +26,7 @@ PREFIX="${PREFIX:-/opt}"
 SBE_ROOT="${SBE_ROOT:-/opt/sbe}"
 UNIT_DIR="${UNIT_DIR:-/etc/systemd/system}"
 SYSTEMCTL="${SYSTEMCTL:-systemctl}"
-HTTP_CHECK="${HTTP_CHECK:-http://127.0.0.1:8080/}"
+HTTP_CHECK="${HTTP_CHECK:-http://127.0.0.1/}"
 START_TIMEOUT="${START_TIMEOUT:-120}"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -134,7 +134,7 @@ echo "WildFly répond."
 
 cat <<EOF
 
-WildFly $WILDFLY_VERSION en service (utilisateur $WILDFLY_USER, 127.0.0.1:8080).
+WildFly $WILDFLY_VERSION en service (HTTP :80, HTTPS :443).
   État et journaux : sudo systemctl status wildfly ; sudo journalctl -u wildfly -f
   Déploiements     : $dep ($WILDFLY_USER:$SBE_USER, 2775), alimenté par le pipeline
   À faire (personne 2) :
