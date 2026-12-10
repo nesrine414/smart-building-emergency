@@ -73,11 +73,11 @@ class BuildingManagerReferenceDataTest {
         f.set(target, value);
     }
 
-    private static final Set<String> REFERENCE_ROOM_IDS = Set.of("room-101", "room-102", "room-201", "room-301");
+    private static final Set<String> REFERENCE_ROOM_IDS = Set.of("101", "201", "301");
 
     private static Set<String> referenceSensorIds() {
         Set<String> ids = new TreeSet<>();
-        for (String num : List.of("101", "102", "201", "301")) {
+        for (String num : List.of("101", "201", "301")) {
             for (String prefix : List.of("gas", "smoke", "temp", "hum", "motion")) {
                 ids.add(prefix + "-" + num);
             }
@@ -89,13 +89,13 @@ class BuildingManagerReferenceDataTest {
     void emptyDatabase_receivesAllReferenceData_withTheReferenceIdentifiers() throws Exception {
         manager().init();
 
-        assertEquals(Set.of("bld-01", "bld-02", "bld-03"), buildings.byId.keySet());
+        assertEquals(Set.of("building-1", "building-2", "building-3"), buildings.byId.keySet());
         assertEquals(REFERENCE_ROOM_IDS, rooms.byId.keySet());
         assertEquals(referenceSensorIds(), new TreeSet<>(sensors.byId.keySet()));
-        Room r301 = rooms.byId.get("room-301");
-        assertEquals("bld-01", r301.getBuildingId());
+        Room r301 = rooms.byId.get("301");
+        assertEquals("building-1", r301.getBuildingId());
         assertEquals(3, r301.getFloor());
-        assertEquals("room-301", sensors.byId.get("gas-301").getRoomId());
+        assertEquals("301", sensors.byId.get("gas-301").getRoomId());
         assertEquals("GAS", sensors.byId.get("gas-301").getType());
         assertEquals("MOTION", sensors.byId.get("motion-301").getType());
     }
@@ -114,8 +114,8 @@ class BuildingManagerReferenceDataTest {
         assertEquals(roomSaves, rooms.saves.size(), "aucune écriture de salle au redémarrage");
         assertEquals(sensorSaves, sensors.saves.size(), "aucune écriture de capteur au redémarrage");
         assertEquals(3, buildings.byId.size());
-        assertEquals(4, rooms.byId.size());
-        assertEquals(20, sensors.byId.size());
+        assertEquals(3, rooms.byId.size());
+        assertEquals(15, sensors.byId.size());
         assertEquals(rooms.saves.size(), new TreeSet<>(rooms.saves).size(), "chaque salle écrite une seule fois");
         assertEquals(sensors.saves.size(), new TreeSet<>(sensors.saves).size(), "chaque capteur écrit une seule fois");
     }
@@ -124,36 +124,35 @@ class BuildingManagerReferenceDataTest {
     void existingDatabase_initialisedByThePreviousVersion_getsOnlyTheMissingFloor3_andKeepsItsConfiguration()
             throws Exception {
         // Base de production type : seedée par l'ancienne version (3 salles, 15 capteurs), puis modifiée.
-        buildings.byId.put("bld-01", new Building("bld-01", "Tour principale (renommée)", "Adresse modifiée", 12));
-        rooms.byId.put("room-101", new Room("room-101", "bld-01", "101", 1, 5, 10, 40, 35, "Sortie modifiée"));
-        rooms.byId.put("room-102", new Room("room-102", "bld-01", "102", 1, 55, 10, 40, 35, "Escalier B"));
-        rooms.byId.put("room-201", new Room("room-201", "bld-01", "201", 2, 5, 10, 40, 35, "Escalier A"));
-        rooms.byId.put("room-999", new Room("room-999", "bld-01", "999", 9, 0, 0, 10, 10, "Salle ajoutée par un admin"));
-        for (String num : List.of("101", "102", "201")) {
-            sensors.byId.put("gas-" + num, new Sensor("gas-" + num, "room-" + num, "GAS", "ACTIVE"));
-            sensors.byId.put("smoke-" + num, new Sensor("smoke-" + num, "room-" + num, "SMOKE", "ACTIVE"));
-            sensors.byId.put("temp-" + num, new Sensor("temp-" + num, "room-" + num, "TEMPERATURE", "ACTIVE"));
-            sensors.byId.put("hum-" + num, new Sensor("hum-" + num, "room-" + num, "HUMIDITY", "ACTIVE"));
-            sensors.byId.put("motion-" + num, new Sensor("motion-" + num, "room-" + num, "MOTION", "ACTIVE"));
+        buildings.byId.put("building-1", new Building("building-1", "Tour principale (renommée)", "Adresse modifiée", 12));
+        rooms.byId.put("101", new Room("101", "building-1", "101", 1, 5, 10, 40, 35, "Sortie modifiée"));
+        rooms.byId.put("201", new Room("201", "building-1", "201", 2, 5, 10, 40, 35, "Escalier A"));
+        rooms.byId.put("999", new Room("999", "building-1", "999", 9, 0, 0, 10, 10, "Salle ajoutée par un admin"));
+        for (String num : List.of("101", "201")) {
+            sensors.byId.put("gas-" + num, new Sensor("gas-" + num, num, "GAS", "ACTIVE"));
+            sensors.byId.put("smoke-" + num, new Sensor("smoke-" + num, num, "SMOKE", "ACTIVE"));
+            sensors.byId.put("temp-" + num, new Sensor("temp-" + num, num, "TEMPERATURE", "ACTIVE"));
+            sensors.byId.put("hum-" + num, new Sensor("hum-" + num, num, "HUMIDITY", "ACTIVE"));
+            sensors.byId.put("motion-" + num, new Sensor("motion-" + num, num, "MOTION", "ACTIVE"));
         }
         sensors.byId.get("gas-101").setStatus("MAINTENANCE");
         // Un capteur de référence du 3e étage déjà créé à la main, rattaché ailleurs : il n'est pas déplacé.
-        sensors.byId.put("gas-301", new Sensor("gas-301", "room-999", "GAS", "INACTIVE"));
+        sensors.byId.put("gas-301", new Sensor("gas-301", "999", "GAS", "INACTIVE"));
 
         manager().init();
 
         assertEquals(List.of(), buildings.saves, "bâtiments existants : aucune écriture");
-        assertEquals(List.of("room-301"), rooms.saves, "seule la salle manquante est ajoutée");
+        assertEquals(List.of("301"), rooms.saves, "seule la salle manquante est ajoutée");
         assertEquals(List.of("smoke-301", "temp-301", "hum-301", "motion-301"), sensors.saves,
                 "seuls les capteurs manquants sont ajoutés");
-        assertEquals("Tour principale (renommée)", buildings.byId.get("bld-01").getName());
-        assertEquals("Sortie modifiée", rooms.byId.get("room-101").getExit());
-        assertTrue(rooms.byId.containsKey("room-999"), "salle hors référence conservée");
+        assertEquals("Tour principale (renommée)", buildings.byId.get("building-1").getName());
+        assertEquals("Sortie modifiée", rooms.byId.get("101").getExit());
+        assertTrue(rooms.byId.containsKey("999"), "salle hors référence conservée");
         assertEquals("MAINTENANCE", sensors.byId.get("gas-101").getStatus());
-        assertEquals("room-999", sensors.byId.get("gas-301").getRoomId());
+        assertEquals("999", sensors.byId.get("gas-301").getRoomId());
         assertEquals("INACTIVE", sensors.byId.get("gas-301").getStatus());
-        assertEquals(5, rooms.byId.size());
-        assertEquals(20, sensors.byId.size());
+        assertEquals(4, rooms.byId.size());
+        assertEquals(15, sensors.byId.size());
     }
 
     @Test
@@ -161,10 +160,9 @@ class BuildingManagerReferenceDataTest {
         Map<String, Room> byId = new LinkedHashMap<>();
         BuildingManager.REFERENCE_ROOMS.forEach(r -> byId.put(r.getId(), r));
         assertEquals(REFERENCE_ROOM_IDS, byId.keySet());
-        assertEquals(1, byId.get("room-101").getFloor());
-        assertEquals(1, byId.get("room-102").getFloor());
-        assertEquals(2, byId.get("room-201").getFloor());
-        assertEquals(3, byId.get("room-301").getFloor());
-        BuildingManager.REFERENCE_ROOMS.forEach(r -> assertEquals("bld-01", r.getBuildingId(), r.getId()));
+        assertEquals(1, byId.get("101").getFloor());
+        assertEquals(2, byId.get("201").getFloor());
+        assertEquals(3, byId.get("301").getFloor());
+        BuildingManager.REFERENCE_ROOMS.forEach(r -> assertEquals("building-1", r.getBuildingId(), r.getId()));
     }
 }
