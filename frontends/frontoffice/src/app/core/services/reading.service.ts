@@ -81,8 +81,8 @@ export class ReadingService {
     return [
       {
         id: 'mock-gas-101',
-        buildingId: 'bld-01',
-        roomId: 'room-101',
+        buildingId: 'building-1',
+        roomId: '101',
         sensorId: 'gas-101',
         type: 'GAS',
         timestamp: now,
@@ -91,8 +91,8 @@ export class ReadingService {
       },
       {
         id: 'mock-temp-101',
-        buildingId: 'bld-01',
-        roomId: 'room-101',
+        buildingId: 'building-1',
+        roomId: '101',
         sensorId: 'temp-101',
         type: 'TEMPERATURE',
         timestamp: now,
@@ -101,8 +101,8 @@ export class ReadingService {
       },
       {
         id: 'mock-hum-101',
-        buildingId: 'bld-01',
-        roomId: 'room-101',
+        buildingId: 'building-1',
+        roomId: '101',
         sensorId: 'hum-101',
         type: 'HUMIDITY',
         timestamp: now,

@@ -97,7 +97,7 @@ export class BuildingService {
   private getMockBuildings(): BuildingView[] {
     const buildings: Building[] = [
       {
-        id: 'bld-01',
+        id: 'building-1',
         name: 'Main Tower',
         address: 'Avenue Habib Bourguiba',
         floors: 12
@@ -105,9 +105,9 @@ export class BuildingService {
     ];
 
     const rooms: Room[] = [
-      { id: 'room-101', buildingId: 'bld-01', roomNumber: '101', floor: 1, x: 5, y: 10, width: 40, height: 35, exit: 'Escalier A' },
-      { id: 'room-102', buildingId: 'bld-01', roomNumber: '102', floor: 1, x: 55, y: 10, width: 40, height: 35, exit: 'Escalier B' },
-      { id: 'room-201', buildingId: 'bld-01', roomNumber: '201', floor: 2, x: 5, y: 10, width: 40, height: 35, exit: 'Escalier A' }
+      { id: '101', buildingId: 'building-1', roomNumber: '101', floor: 1, x: 5, y: 10, width: 40, height: 35, exit: 'Escalier A' },
+      { id: '201', buildingId: 'building-1', roomNumber: '201', floor: 2, x: 5, y: 10, width: 40, height: 35, exit: 'Escalier A' },
+      { id: '301', buildingId: 'building-1', roomNumber: '301', floor: 3, x: 5, y: 10, width: 40, height: 35, exit: 'Escalier A' }
     ];
 
     return buildings.map(building => this.toBuildingView(building, rooms));

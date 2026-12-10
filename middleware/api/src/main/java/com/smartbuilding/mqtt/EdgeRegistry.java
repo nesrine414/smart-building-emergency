@@ -9,7 +9,7 @@ import java.util.logging.Logger;
  * Edge connus et emplacements (bâtiment/salle) que leur compte MQTT a le droit de publier.
  *
  * <p>Miroir de {@code EDGE_ACCOUNTS} dans {@code infra/mqtt/gen_credentials.py} (RBAC HiveMQ :
- * {@code pi-etage-N} ne peut publier que {@code smartbuilding/bld-01/room-N01/...}). Le test
+ * {@code pi-etage-N} ne peut publier que {@code smartbuilding/building-1/room-N01/...}). Le test
  * {@code EdgeRegistryTest} échoue si les deux listes divergent.
  *
  * <p>L'edgeId du message est déclaratif : le backend ne connaît pas le compte MQTT de l'émetteur.
@@ -26,9 +26,9 @@ final class EdgeRegistry {
 
     /** edgeId -> emplacements autorisés, au format « bâtiment/salle ». */
     static final Map<String, Set<String>> LOCATIONS_BY_EDGE = Map.of(
-            "pi-etage-1", Set.of("bld-01/room-101"),
-            "pi-etage-2", Set.of("bld-01/room-201"),
-            "pi-etage-3", Set.of("bld-01/room-301"));
+            "pi-etage-1", Set.of("building-1/101"),
+            "pi-etage-2", Set.of("building-1/201"),
+            "pi-etage-3", Set.of("building-1/301"));
 
     private EdgeRegistry() {
     }

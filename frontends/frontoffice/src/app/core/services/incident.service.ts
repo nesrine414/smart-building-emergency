@@ -137,8 +137,8 @@ export class IncidentService {
 
     return [{
       id: 'mock-gas-101',
-      buildingId: 'bld-01',
-      roomId: 'room-101',
+      buildingId: 'building-1',
+      roomId: '101',
       sensorId: 'gas-101',
       type: 'GAS_LEAK',
       severity: 'CRITICAL',
@@ -147,7 +147,7 @@ export class IncidentService {
       occupied: true,
       timestamp: now,
       updatedAt: now,
-      affectedRoomIds: ['room-101'],
+      affectedRoomIds: ['101'],
       recommendation: 'Quitter la zone et suivre la sortie conseillée.'
     }];
   }

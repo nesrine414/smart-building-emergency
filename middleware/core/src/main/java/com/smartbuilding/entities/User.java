@@ -23,7 +23,7 @@ public class User {
     private String name;
 
     /**
-     * Bâtiments accessibles à un OCCUPANT (identifiants, ex. « bld-01 »). Absent ou vide : aucun bâtiment.
+     * Bâtiments accessibles à un OCCUPANT (identifiants, ex. « building-1 »). Absent ou vide : aucun bâtiment.
      * Ignoré pour un ADMIN (tous les bâtiments). Champ facultatif : les comptes existants n'en ont pas.
      */
     @Column

@@ -25,12 +25,12 @@ public class BuildingManager {
 
     @PostConstruct
     public void init() {
-        // Initialiser bld-01 s'il n'existe pas
+        // Initialiser building-1 s'il n'existe pas
         try (var stream = buildingRepository.findAll()) {
             if (stream.findAny().isEmpty()) {
-                buildingRepository.save(new Building("bld-01", "Main Tower", "Avenue Habib Bourguiba", 12));
-                buildingRepository.save(new Building("bld-02", "Innovation Center", "Technopole Ghazela", 5));
-                buildingRepository.save(new Building("bld-03", "Warehouse A", "Zone Industrielle", 2));
+                buildingRepository.save(new Building("building-1", "Main Tower", "Avenue Habib Bourguiba", 12));
+                buildingRepository.save(new Building("building-2", "Innovation Center", "Technopole Ghazela", 5));
+                buildingRepository.save(new Building("building-3", "Warehouse A", "Zone Industrielle", 2));
             }
         }
 
@@ -60,10 +60,9 @@ public class BuildingManager {
 
     /** Salles de référence. Disposition de room-301 calquée sur room-101 / room-201 (même colonne). */
     static final List<Room> REFERENCE_ROOMS = List.of(
-            new Room("room-101", "bld-01", "101", 1, 5, 10, 40, 35, "Escalier A"),
-            new Room("room-102", "bld-01", "102", 1, 55, 10, 40, 35, "Escalier B"),
-            new Room("room-201", "bld-01", "201", 2, 5, 10, 40, 35, "Escalier A"),
-            new Room("room-301", "bld-01", "301", 3, 5, 10, 40, 35, "Escalier A")
+            new Room("101", "building-1", "101", 1, 5, 10, 40, 35, "Escalier A"),
+            new Room("201", "building-1", "201", 2, 5, 10, 40, 35, "Escalier A"),
+            new Room("301", "building-1", "301", 3, 5, 10, 40, 35, "Escalier A")
     );
 
     public List<Building> getAllBuildings() {
