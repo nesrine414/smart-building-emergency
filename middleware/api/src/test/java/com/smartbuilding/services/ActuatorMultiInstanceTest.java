@@ -89,7 +89,7 @@ class ActuatorMultiInstanceTest {
         }
         RoomRepository roomRepository = MqttActuatorServiceTest.repository(RoomRepository.class, rooms);
         BuildingRepository buildingRepository = MqttActuatorServiceTest.repository(BuildingRepository.class,
-                Map.of("bld-01", new Building("bld-01", "Main Tower", "adresse", 12)));
+                Map.of("building-1", new Building("building-1", "Main Tower", "adresse", 12)));
         for (int i = 0; i < INSTANCES; i++) {
             instances.add(new Instance(roomRepository, buildingRepository));
         }
@@ -106,7 +106,7 @@ class ActuatorMultiInstanceTest {
     }
 
     private static Detection reading(String room, String type, String severity) {
-        return new Detection("bld-01", room, type.toLowerCase() + "-" + room, type, severity, false, "test",
+        return new Detection("building-1", room, type.toLowerCase() + "-" + room, type, severity, false, "test",
                 System.currentTimeMillis());
     }
 
@@ -115,7 +115,7 @@ class ActuatorMultiInstanceTest {
         List<String> commands = new ArrayList<>();
         for (Instance instance : instances) {
             for (String[] p : instance.mqtt.published) {
-                if (p[0].equals("smartbuilding/bld-01/" + room + "/cmd")) {
+                if (p[0].equals("smartbuilding/building-1/" + room + "/cmd")) {
                     Map<?, ?> b = jsonb.fromJson(p[1], Map.class);
                     commands.add(b.get("actuator") + " " + b.get("action") + " " + b.get("incidentId"));
                 }
@@ -152,9 +152,9 @@ class ActuatorMultiInstanceTest {
 
     @RepeatedTest(5)
     void concurrentFirstDetection_onAllInstances_commandsPublishedOnceInTotal() throws Exception {
-        concurrently(reading("room-301", Detection.GAS_LEAK, "HIGH"));
+        concurrently(reading("301", Detection.GAS_LEAK, "HIGH"));
 
-        List<String> commands = allCommands("room-301");
+        List<String> commands = allCommands("301");
         assertEquals(List.of("GAS_VALVE CLOSE", "VENTILATION ON"), pairWithoutIds(commands));
         assertEquals(1, commands.stream().map(c -> c.substring(c.lastIndexOf(' ') + 1)).distinct().count(),
                 "commandes rattachées au même incident");
@@ -163,39 +163,39 @@ class ActuatorMultiInstanceTest {
 
     @RepeatedTest(5)
     void concurrentFirstConfirmationOfAManualReport_commandsPublishedOnceInTotal() throws Exception {
-        instances.get(0).incidents.saveReported("bld-01", "room-101", Detection.FIRE, "fumée dans le couloir");
-        concurrently(reading("room-101", Detection.FIRE, "HIGH"));
+        instances.get(0).incidents.saveReported("building-1", "101", Detection.FIRE, "fumée dans le couloir");
+        concurrently(reading("101", Detection.FIRE, "HIGH"));
 
-        assertEquals(List.of("EMERGENCY_EXIT OPEN", "SIREN ON"), pairWithoutIds(allCommands("room-101")));
+        assertEquals(List.of("EMERGENCY_EXIT OPEN", "SIREN ON"), pairWithoutIds(allCommands("101")));
         assertEquals(1, collection.countDocuments());
     }
 
     @Test
     void repetitionAndRedeliveryAfterReconnection_noNewCommand() throws Exception {
-        concurrently(reading("room-201", Detection.FIRE, "MEDIUM"));
-        List<String> first = allCommands("room-201");
+        concurrently(reading("201", Detection.FIRE, "MEDIUM"));
+        List<String> first = allCommands("201");
         assertEquals(2, first.size());
 
         // Après une reconnexion, le broker redistribue les mesures en attente à chaque instance ;
         // la sévérité monte, l'occupation change : mise à jour de l'incident, sans nouvelle commande.
         for (int i = 0; i < 20; i++) {
             for (Instance instance : instances) {
-                instance.detection.openOrUpdate(reading("room-201", Detection.FIRE, i < 10 ? "MEDIUM" : "CRITICAL"));
+                instance.detection.openOrUpdate(reading("201", Detection.FIRE, i < 10 ? "MEDIUM" : "CRITICAL"));
             }
         }
-        concurrently(reading("room-201", Detection.FIRE, "CRITICAL"));
-        assertEquals(first, allCommands("room-201"), "aucune commande supplémentaire");
+        concurrently(reading("201", Detection.FIRE, "CRITICAL"));
+        assertEquals(first, allCommands("201"), "aucune commande supplémentaire");
     }
 
     @Test
     void resolvedThenDetectedAgain_isANewIncident_withExactlyOneNewPairOfCommands() throws Exception {
-        concurrently(reading("room-301", Detection.GAS_LEAK, "HIGH"));
+        concurrently(reading("301", Detection.GAS_LEAK, "HIGH"));
         String firstId = collection.find().first().getString("_id");
         instances.get(1).incidents.updateStatus(firstId, "RESOLVED");
 
-        concurrently(reading("room-301", Detection.GAS_LEAK, "HIGH"));
+        concurrently(reading("301", Detection.GAS_LEAK, "HIGH"));
 
-        List<String> commands = allCommands("room-301");
+        List<String> commands = allCommands("301");
         assertEquals(4, commands.size(), "une paire par incident");
         assertEquals(2, commands.stream().map(c -> c.substring(c.lastIndexOf(' ') + 1)).distinct().count());
         assertTrue(commands.stream().filter(c -> c.endsWith(firstId)).count() == 2);

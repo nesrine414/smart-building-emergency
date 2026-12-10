@@ -32,7 +32,7 @@ class BuildingScopeResourcesTest {
 
     private static final SecurityContext ADMIN = new ScopedSecurityContext("admin", "ADMIN", true, BuildingScope.all());
     private static final SecurityContext OCC_BLD1 =
-            new ScopedSecurityContext("alice", "OCCUPANT", true, BuildingScope.of(Set.of("bld-01")));
+            new ScopedSecurityContext("alice", "OCCUPANT", true, BuildingScope.of(Set.of("building-1")));
     private static final SecurityContext OCC_NONE = new ScopedSecurityContext("bob", "OCCUPANT", true, BuildingScope.none());
 
     private static void inject(Object target, String field, Object value) throws Exception {
@@ -52,7 +52,7 @@ class BuildingScopeResourcesTest {
     }
 
     private static final List<SensorReading> READINGS = List.of(
-            reading("r1", "bld-01", "room-101"), reading("r2", "bld-02", "room-201b"), reading("r3", null, "room-x"));
+            reading("r1", "building-1", "101"), reading("r2", "building-2", "201b"), reading("r3", null, "room-x"));
 
     private ReadingResource readingResource() throws Exception {
         ReadingResource resource = new ReadingResource();
@@ -91,12 +91,12 @@ class BuildingScopeResourcesTest {
     @Test
     void readings_latestAndHistory_areFilteredByBuilding() throws Exception {
         ReadingResource resource = readingResource();
-        assertEquals(List.of("bld-01", "bld-02", "null"), buildings(resource.getLatestPerSensor(24, ADMIN)));
-        assertEquals(List.of("bld-01"), buildings(resource.getLatestPerSensor(24, OCC_BLD1)));
+        assertEquals(List.of("building-1", "building-2", "null"), buildings(resource.getLatestPerSensor(24, ADMIN)));
+        assertEquals(List.of("building-1"), buildings(resource.getLatestPerSensor(24, OCC_BLD1)));
         assertEquals(List.of(), buildings(resource.getLatestPerSensor(24, OCC_NONE)));
-        assertEquals(List.of("bld-01"), buildings(resource.getReadings(50, null, OCC_BLD1)));
+        assertEquals(List.of("building-1"), buildings(resource.getReadings(50, null, OCC_BLD1)));
         assertEquals(List.of(), buildings(resource.getReadings(50, null, OCC_NONE)));
-        assertEquals(List.of("bld-01", "bld-02", "null"), buildings(resource.getReadings(50, null, ADMIN)));
+        assertEquals(List.of("building-1", "building-2", "null"), buildings(resource.getReadings(50, null, ADMIN)));
     }
 
     @Test
@@ -106,9 +106,9 @@ class BuildingScopeResourcesTest {
         assertEquals(404, resource.getReadingById("r2", OCC_BLD1).getStatus(), "autre bâtiment : 404");
         assertEquals(404, resource.getReadingById("r1", OCC_NONE).getStatus());
         assertEquals(200, resource.getReadingById("r2", ADMIN).getStatus());
-        assertEquals(403, resource.createReading(reading("n1", "bld-02", "room-201b"), OCC_BLD1).getStatus());
-        assertEquals(201, resource.createReading(reading("n2", "bld-01", "room-101"), OCC_BLD1).getStatus());
-        assertEquals(201, resource.createReading(reading("n3", "bld-02", "room-201b"), ADMIN).getStatus());
+        assertEquals(403, resource.createReading(reading("n1", "building-2", "201b"), OCC_BLD1).getStatus());
+        assertEquals(201, resource.createReading(reading("n2", "building-1", "101"), OCC_BLD1).getStatus());
+        assertEquals(201, resource.createReading(reading("n3", "building-2", "201b"), ADMIN).getStatus());
     }
 
     private static Incident incident(String id, String building, String room) {
@@ -123,7 +123,7 @@ class BuildingScopeResourcesTest {
 
     @Test
     void incidents_listDetailAndReport_respectTheScope() throws Exception {
-        List<Incident> all = List.of(incident("i1", "bld-01", "room-101"), incident("i2", "bld-02", "room-201b"));
+        List<Incident> all = List.of(incident("i1", "building-1", "101"), incident("i2", "building-2", "201b"));
         IncidentResource resource = new IncidentResource();
         inject(resource, "buildingScopeResolver", new com.smartbuilding.security.BuildingScopeResolver());
         inject(resource, "incidentService", new IncidentService() {
@@ -137,19 +137,19 @@ class BuildingScopeResourcesTest {
                 return all.stream().filter(i -> i.getId().equals(id)).findFirst();
             }
         });
-        Map<String, Room> rooms = Map.of("room-201b", new Room("room-201b", "bld-02", "201", 2, 0, 0, 1, 1, "A"));
+        Map<String, Room> rooms = Map.of("201b", new Room("201b", "building-2", "201", 2, 0, 0, 1, 1, "A"));
         inject(resource, "roomRepository", Proxy.newProxyInstance(RoomRepository.class.getClassLoader(),
                 new Class<?>[] {RoomRepository.class}, (p, m, a) -> "findById".equals(m.getName())
                         ? Optional.ofNullable(rooms.get((String) a[0])) : null));
 
-        assertEquals(List.of("bld-01"), buildings(resource.getIncidents(null, OCC_BLD1)));
+        assertEquals(List.of("building-1"), buildings(resource.getIncidents(null, OCC_BLD1)));
         assertEquals(List.of(), buildings(resource.getIncidents(null, OCC_NONE)));
-        assertEquals(List.of("bld-01", "bld-02"), buildings(resource.getIncidents(null, ADMIN)));
+        assertEquals(List.of("building-1", "building-2"), buildings(resource.getIncidents(null, ADMIN)));
         assertEquals(404, resource.getIncidentById("i2", OCC_BLD1).getStatus());
         assertEquals(200, resource.getIncidentById("i1", OCC_BLD1).getStatus());
 
         IncidentReportRequest report = new IncidentReportRequest();
-        report.setRoomId("room-201b");
+        report.setRoomId("201b");
         report.setType("FIRE");
         report.setDescription("fumée");
         assertEquals(403, resource.createIncident(report, OCC_BLD1).getStatus(), "signalement hors périmètre refusé");
@@ -162,7 +162,7 @@ class BuildingScopeResourcesTest {
         inject(resource, "buildingManager", new BuildingManager() {
             @Override
             public List<Building> getAllBuildings() {
-                return List.of(new Building("bld-01", "A", "a", 1), new Building("bld-02", "B", "b", 1));
+                return List.of(new Building("building-1", "A", "a", 1), new Building("building-2", "B", "b", 1));
             }
 
             @Override
@@ -176,13 +176,13 @@ class BuildingScopeResourcesTest {
                 return List.of();
             }
         });
-        assertEquals(List.of("bld-01"), resource.getBuildings(OCC_BLD1).stream().map(Building::getId).toList());
+        assertEquals(List.of("building-1"), resource.getBuildings(OCC_BLD1).stream().map(Building::getId).toList());
         assertEquals(List.of(), resource.getBuildings(OCC_NONE));
         assertEquals(2, resource.getBuildings(ADMIN).size());
-        assertEquals(404, resource.getRooms("bld-02", OCC_BLD1).getStatus(), "paramètre modifié : refusé");
-        assertEquals(200, resource.getRooms("bld-01", OCC_BLD1).getStatus());
-        assertEquals(404, resource.getBuildingStatus("bld-02", OCC_BLD1).getStatus());
-        assertEquals(200, resource.getBuildingStatus("bld-02", ADMIN).getStatus());
+        assertEquals(404, resource.getRooms("building-2", OCC_BLD1).getStatus(), "paramètre modifié : refusé");
+        assertEquals(200, resource.getRooms("building-1", OCC_BLD1).getStatus());
+        assertEquals(404, resource.getBuildingStatus("building-2", OCC_BLD1).getStatus());
+        assertEquals(200, resource.getBuildingStatus("building-2", ADMIN).getStatus());
     }
 
     @Test
@@ -190,9 +190,9 @@ class BuildingScopeResourcesTest {
         PushResource resource = new PushResource();
         inject(resource, "buildingScopeResolver", new com.smartbuilding.security.BuildingScopeResolver());
         Map<String, Object> payload = Map.of("subscription", Map.of("endpoint", "https://push.example.test/1",
-                "keys", Map.of("p256dh", "k", "auth", "a")), "buildingId", "bld-02", "roomId", "room-201b");
+                "keys", Map.of("p256dh", "k", "auth", "a")), "buildingId", "building-2", "roomId", "201b");
         assertEquals(403, resource.subscribe(payload, OCC_BLD1).getStatus());
-        assertTrue(resource.subscribe(Map.of("subscription", Map.of("endpoint", "e"), "buildingId", "bld-01"),
+        assertTrue(resource.subscribe(Map.of("subscription", Map.of("endpoint", "e"), "buildingId", "building-1"),
                 OCC_NONE).getStatus() == 403, "sans bâtiment : refusé");
     }
 }

@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 class ReadingMessageEdgeIdTest {
 
     private final Jsonb jsonb = JsonbBuilder.create();
-    private static final String TOPIC = "smartbuilding/bld-01/room-301/GAS";
+    private static final String TOPIC = "smartbuilding/building-1/301/GAS";
 
     @Test
     void newEdgePayload_carriesEdgeId() {

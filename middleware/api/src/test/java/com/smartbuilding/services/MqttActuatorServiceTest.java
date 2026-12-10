@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Commandes MQTT réellement publiées par MqttActuatorService (topic + JSON sérialisé par JSON-B,
- * comme sur WildFly). Données de référence : BuildingManager.REFERENCE_ROOMS (dont room-301).
+ * comme sur WildFly). Données de référence : BuildingManager.REFERENCE_ROOMS (dont 301).
  */
 class MqttActuatorServiceTest {
 
@@ -72,8 +72,8 @@ class MqttActuatorServiceTest {
         for (Room room : BuildingManager.REFERENCE_ROOMS) {
             rooms.put(room.getId(), room);
         }
-        buildings.put("bld-01", new Building("bld-01", "Main Tower", "adresse", 12));
-        buildings.put("bld-02", new Building("bld-02", "Innovation Center", "adresse", 5));
+        buildings.put("building-1", new Building("building-1", "Main Tower", "adresse", 12));
+        buildings.put("building-2", new Building("building-2", "Innovation Center", "adresse", 5));
         mqtt = new CapturingMqtt();
         states = new ActuatorStateService();
         inject(states, "actuatorChanged", new RecordingEvent<>());
@@ -120,64 +120,64 @@ class MqttActuatorServiceTest {
 
     @Test
     void fireInRoom101_sirenOnAndEmergencyExitOpen() {
-        detected(incident("i-1", "bld-01", "room-101", Detection.FIRE, "HIGH"));
-        assertCommands("smartbuilding/bld-01/room-101/cmd", "i-1", "SIREN ON", "EMERGENCY_EXIT OPEN");
+        detected(incident("i-1", "building-1", "101", Detection.FIRE, "HIGH"));
+        assertCommands("smartbuilding/building-1/101/cmd", "i-1", "SIREN ON", "EMERGENCY_EXIT OPEN");
     }
 
     @Test
     void gasLeakInRoom101_ventilationOnAndGasValveClose() {
-        detected(incident("i-2", "bld-01", "room-101", Detection.GAS_LEAK, "MEDIUM"));
-        assertCommands("smartbuilding/bld-01/room-101/cmd", "i-2", "VENTILATION ON", "GAS_VALVE CLOSE");
+        detected(incident("i-2", "building-1", "101", Detection.GAS_LEAK, "MEDIUM"));
+        assertCommands("smartbuilding/building-1/101/cmd", "i-2", "VENTILATION ON", "GAS_VALVE CLOSE");
     }
 
     @Test
     void fireInRoom201_secondFloor() {
-        detected(incident("i-3", "bld-01", "room-201", Detection.FIRE, "HIGH"));
-        assertCommands("smartbuilding/bld-01/room-201/cmd", "i-3", "SIREN ON", "EMERGENCY_EXIT OPEN");
+        detected(incident("i-3", "building-1", "201", Detection.FIRE, "HIGH"));
+        assertCommands("smartbuilding/building-1/201/cmd", "i-3", "SIREN ON", "EMERGENCY_EXIT OPEN");
     }
 
     @Test
     void gasLeakInRoom301_thirdFloorCritical() {
-        detected(incident("i-4", "bld-01", "room-301", Detection.GAS_LEAK, "CRITICAL"));
-        assertCommands("smartbuilding/bld-01/room-301/cmd", "i-4", "VENTILATION ON", "GAS_VALVE CLOSE");
+        detected(incident("i-4", "building-1", "301", Detection.GAS_LEAK, "CRITICAL"));
+        assertCommands("smartbuilding/building-1/301/cmd", "i-4", "VENTILATION ON", "GAS_VALVE CLOSE");
     }
 
     @Test
     void roomMissingFromReferenceData_usesTheIncidentBuildingWhenItExists() {
-        rooms.remove("room-301");
-        detected(incident("i-5", "bld-01", "room-301", Detection.GAS_LEAK, "CRITICAL"));
-        assertCommands("smartbuilding/bld-01/room-301/cmd", "i-5", "VENTILATION ON", "GAS_VALVE CLOSE");
+        rooms.remove("301");
+        detected(incident("i-5", "building-1", "301", Detection.GAS_LEAK, "CRITICAL"));
+        assertCommands("smartbuilding/building-1/301/cmd", "i-5", "VENTILATION ON", "GAS_VALVE CLOSE");
     }
 
     @Test
     void unknownBuildingAndUnknownRoom_noCommand() {
-        detected(incident("i-6", "bld-99", "room-999", Detection.FIRE, "CRITICAL"));
+        detected(incident("i-6", "building-99", "999", Detection.FIRE, "CRITICAL"));
         assertTrue(mqtt.published.isEmpty());
     }
 
     @Test
     void unknownRoomWithoutIncidentBuilding_noCommand() {
-        detected(incident("i-7", null, "room-999", Detection.FIRE, "CRITICAL"));
+        detected(incident("i-7", null, "999", Detection.FIRE, "CRITICAL"));
         assertTrue(mqtt.published.isEmpty());
     }
 
     @Test
     void incidentWithoutBuildingId_usesTheRoomBuilding() {
-        detected(incident("i-8", null, "room-301", Detection.FIRE, "HIGH"));
-        assertCommands("smartbuilding/bld-01/room-301/cmd", "i-8", "SIREN ON", "EMERGENCY_EXIT OPEN");
+        detected(incident("i-8", null, "301", Detection.FIRE, "HIGH"));
+        assertCommands("smartbuilding/building-1/301/cmd", "i-8", "SIREN ON", "EMERGENCY_EXIT OPEN");
     }
 
     @Test
     void incidentBuildingContradictsTheRoom_noCommand() {
-        detected(incident("i-9", "bld-02", "room-101", Detection.FIRE, "CRITICAL"));
+        detected(incident("i-9", "building-2", "101", Detection.FIRE, "CRITICAL"));
         assertTrue(mqtt.published.isEmpty(), "jamais de commande vers un bâtiment incohérent");
     }
 
     @Test
     void manualCommand_usesTheRoomBuilding_andRefusesUnknownRoom() {
-        actuators.send("room-301", "SIREN", "ON");
-        assertCommands("smartbuilding/bld-01/room-301/cmd", null, "SIREN ON");
-        assertThrows(IllegalArgumentException.class, () -> actuators.send("room-999", "SIREN", "ON"));
+        actuators.send("301", "SIREN", "ON");
+        assertCommands("smartbuilding/building-1/301/cmd", null, "SIREN ON");
+        assertThrows(IllegalArgumentException.class, () -> actuators.send("999", "SIREN", "ON"));
         assertEquals(1, mqtt.published.size());
     }
 
@@ -186,15 +186,15 @@ class MqttActuatorServiceTest {
         // État connu d'un incident précédent (ex. ventilation confirmée ON) : l'équipement a pu redémarrer
         // depuis (état perdu). Un NOUVEL incident renvoie toutes ses commandes, idempotentes ; l'unicité de
         // l'incident (transition MongoDB) empêche toute répétition à chaque mesure.
-        states.confirm("bld-01", "room-301", "VENTILATION", "ON", 1L);
-        detected(incident("i-10", "bld-01", "room-301", Detection.GAS_LEAK, "HIGH"));
-        assertCommands("smartbuilding/bld-01/room-301/cmd", "i-10", "VENTILATION ON", "GAS_VALVE CLOSE");
+        states.confirm("building-1", "301", "VENTILATION", "ON", 1L);
+        detected(incident("i-10", "building-1", "301", Detection.GAS_LEAK, "HIGH"));
+        assertCommands("smartbuilding/building-1/301/cmd", "i-10", "VENTILATION ON", "GAS_VALVE CLOSE");
     }
 
     @Test
     void manualCommandAlreadyConfirmedByTheDevice_isNotRepeated() {
-        states.confirm("bld-01", "room-301", "VENTILATION", "ON", 1L);
-        actuators.send("room-301", "VENTILATION", "ON");
+        states.confirm("building-1", "301", "VENTILATION", "ON", 1L);
+        actuators.send("301", "VENTILATION", "ON");
         assertTrue(mqtt.published.isEmpty(), "commande manuelle déjà appliquée : non renvoyée");
     }
 }

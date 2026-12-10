@@ -1,0 +1,1 @@
+OpenCode can read, write and edit local project files.

@@ -50,26 +50,26 @@ class EventBroadcasterScopeTest {
         List<String> occupantNone = new ArrayList<>();
         List<String> noScope = new ArrayList<>();
         broadcaster.addSession(session("admin", BuildingScope.all(), admin));
-        broadcaster.addSession(session("occ1", BuildingScope.of(Set.of("bld-01")), occupant1));
+        broadcaster.addSession(session("occ1", BuildingScope.of(Set.of("building-1")), occupant1));
         broadcaster.addSession(session("occ0", BuildingScope.none(), occupantNone));
         broadcaster.addSession(session("sans", null, noScope));
 
         SensorReading r1 = new SensorReading();
-        r1.setBuildingId("bld-01");
-        r1.setRoomId("room-101");
+        r1.setBuildingId("building-1");
+        r1.setRoomId("101");
         SensorReading r2 = new SensorReading();
-        r2.setBuildingId("bld-02");
-        r2.setRoomId("room-201b");
+        r2.setBuildingId("building-2");
+        r2.setRoomId("201b");
         broadcaster.onReadingSaved(new ReadingSaved(r1));
         broadcaster.onReadingSaved(new ReadingSaved(r2));
         Incident fire = new Incident();
-        fire.setBuildingId("bld-02");
-        fire.setRoomId("room-201b");
+        fire.setBuildingId("building-2");
+        fire.setRoomId("201b");
         broadcaster.onIncidentChanged(new IncidentChanged(fire, "CREATED"));
-        broadcaster.onActuatorChanged(new ActuatorChanged(Map.of("buildingId", "bld-01", "roomId", "room-101")));
+        broadcaster.onActuatorChanged(new ActuatorChanged(Map.of("buildingId", "building-1", "roomId", "101")));
 
         assertEquals(4, admin.size(), "ADMIN : tout");
-        assertEquals(2, occupant1.size(), "OCCUPANT bld-01 : mesure et actionneur de bld-01");
+        assertEquals(2, occupant1.size(), "OCCUPANT building-1 : mesure et actionneur de building-1");
         assertEquals(0, occupantNone.size(), "OCCUPANT sans bâtiment : rien");
         assertEquals(0, noScope.size(), "session sans périmètre : rien");
     }

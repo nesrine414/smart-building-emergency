@@ -67,7 +67,7 @@ class ActuatorChainTest {
 
         Map<String, Room> rooms = new HashMap<>();
         for (Room room : BuildingManager.REFERENCE_ROOMS) rooms.put(room.getId(), room);
-        Map<String, Building> buildings = Map.of("bld-01", new Building("bld-01", "Main Tower", "adresse", 12));
+        Map<String, Building> buildings = Map.of("building-1", new Building("building-1", "Main Tower", "adresse", 12));
         RoomRepository roomRepository = MqttActuatorServiceTest.repository(RoomRepository.class, rooms);
 
         mqtt = new MqttActuatorServiceTest.CapturingMqtt();
@@ -93,43 +93,43 @@ class ActuatorChainTest {
     }
 
     private static Detection reading(String room, String type, String severity) {
-        return new Detection("bld-01", room, type.toLowerCase() + "-" + room, type, severity, false, "test", System.currentTimeMillis());
+        return new Detection("building-1", room, type.toLowerCase() + "-" + room, type, severity, false, "test", System.currentTimeMillis());
     }
 
     private List<String> commands(String room) {
         return mqtt.published.stream()
-                .filter(p -> p[0].equals("smartbuilding/bld-01/" + room + "/cmd"))
+                .filter(p -> p[0].equals("smartbuilding/building-1/" + room + "/cmd"))
                 .map(p -> { Map<?, ?> b = jsonb.fromJson(p[1], Map.class); return b.get("actuator") + " " + b.get("action"); })
                 .sorted().toList();
     }
 
     @Test
     void manualReportAlone_noActuator() {
-        incidents.saveReported("bld-01", "room-301", Detection.GAS_LEAK, "odeur de gaz");
+        incidents.saveReported("building-1", "301", Detection.GAS_LEAK, "odeur de gaz");
         assertTrue(mqtt.published.isEmpty());
     }
 
     @Test
     void firstRealDetectionOnManualReport_triggersExactlyOnce_thenNoRepeat() {
-        incidents.saveReported("bld-01", "room-301", Detection.GAS_LEAK, "odeur de gaz");
+        incidents.saveReported("building-1", "301", Detection.GAS_LEAK, "odeur de gaz");
 
-        detection.openOrUpdate(reading("room-301", Detection.GAS_LEAK, "MEDIUM"));
-        assertEquals(List.of("GAS_VALVE CLOSE", "VENTILATION ON"), commands("room-301"));
+        detection.openOrUpdate(reading("301", Detection.GAS_LEAK, "MEDIUM"));
+        assertEquals(List.of("GAS_VALVE CLOSE", "VENTILATION ON"), commands("301"));
 
-        detection.openOrUpdate(reading("room-301", Detection.GAS_LEAK, "MEDIUM"));
-        detection.openOrUpdate(reading("room-301", Detection.GAS_LEAK, "CRITICAL"));
-        assertEquals(List.of("GAS_VALVE CLOSE", "VENTILATION ON"), commands("room-301"), "aucune répétition");
+        detection.openOrUpdate(reading("301", Detection.GAS_LEAK, "MEDIUM"));
+        detection.openOrUpdate(reading("301", Detection.GAS_LEAK, "CRITICAL"));
+        assertEquals(List.of("GAS_VALVE CLOSE", "VENTILATION ON"), commands("301"), "aucune répétition");
     }
 
     @Test
     void threeFloors_detectedIncidents_eachFloorGetsItsOwnCommands() {
-        detection.openOrUpdate(reading("room-101", Detection.FIRE, "HIGH"));
-        detection.openOrUpdate(reading("room-201", Detection.FIRE, "HIGH"));
-        detection.openOrUpdate(reading("room-301", Detection.GAS_LEAK, "CRITICAL"));
+        detection.openOrUpdate(reading("101", Detection.FIRE, "HIGH"));
+        detection.openOrUpdate(reading("201", Detection.FIRE, "HIGH"));
+        detection.openOrUpdate(reading("301", Detection.GAS_LEAK, "CRITICAL"));
 
-        assertEquals(List.of("EMERGENCY_EXIT OPEN", "SIREN ON"), commands("room-101"));
-        assertEquals(List.of("EMERGENCY_EXIT OPEN", "SIREN ON"), commands("room-201"));
-        assertEquals(List.of("GAS_VALVE CLOSE", "VENTILATION ON"), commands("room-301"));
+        assertEquals(List.of("EMERGENCY_EXIT OPEN", "SIREN ON"), commands("101"));
+        assertEquals(List.of("EMERGENCY_EXIT OPEN", "SIREN ON"), commands("201"));
+        assertEquals(List.of("GAS_VALVE CLOSE", "VENTILATION ON"), commands("301"));
         assertEquals(6, mqtt.published.size());
     }
 }

@@ -28,7 +28,7 @@ class EdgeRegistryTest {
         org.junit.jupiter.api.Assumptions.assumeTrue(start >= 0,
                 "EDGE_ACCOUNTS absent de gen_credentials.py (comptes Edge d'Inès non commités) : comparaison ignorée");
         String block = source.substring(start, source.indexOf('}', start));
-        // "pi-etage-1": ("edge_etage_1", "MQTT_PI_ETAGE_1_PASSWORD", "room-101", "bld-01"),
+        // "pi-etage-1": ("edge_etage_1", "MQTT_PI_ETAGE_1_PASSWORD", "101", "building-1"),
         Matcher m = Pattern.compile("\"([^\"]+)\"\\s*:\\s*\\(\\s*\"[^\"]*\"\\s*,\\s*\"[^\"]*\"\\s*,\\s*\"([^\"]+)\"\\s*,"
                 + "\\s*\"([^\"]+)\"\\s*\\)").matcher(block);
         Map<String, Set<String>> rbac = new TreeMap<>();
@@ -41,13 +41,13 @@ class EdgeRegistryTest {
 
     @Test
     void verified_rules() {
-        assertNull(EdgeRegistry.verified(null, "bld-01", "room-101", "t"));
-        assertEquals("pi-etage-1", EdgeRegistry.verified("pi-etage-1", "bld-01", "room-101", "t"));
-        assertNull(EdgeRegistry.verified("pi-etage-1", "bld-01", "room-102", "t"), "autre salle");
-        assertNull(EdgeRegistry.verified("pi-etage-1", "bld-02", "room-101", "t"), "autre bâtiment");
-        assertNull(EdgeRegistry.verified("pi-etage-2", "bld-01", "room-101", "t"));
-        assertEquals("pi-etage-2", EdgeRegistry.verified("PI-ETAGE-2", "bld-01", "room-201", "t"));
-        assertNull(EdgeRegistry.verified("pi-etage-4", "bld-01", "room-401", "t"));
-        assertEquals("gateway-lab", EdgeRegistry.verified("gateway-lab", "bld-01", "room-102", "t"));
+        assertNull(EdgeRegistry.verified(null, "building-1", "101", "t"));
+        assertEquals("pi-etage-1", EdgeRegistry.verified("pi-etage-1", "building-1", "101", "t"));
+        assertNull(EdgeRegistry.verified("pi-etage-1", "building-1", "201", "t"), "autre salle");
+        assertNull(EdgeRegistry.verified("pi-etage-1", "building-2", "101", "t"), "autre bâtiment");
+        assertNull(EdgeRegistry.verified("pi-etage-2", "building-1", "101", "t"));
+        assertEquals("pi-etage-2", EdgeRegistry.verified("PI-ETAGE-2", "building-1", "201", "t"));
+        assertNull(EdgeRegistry.verified("pi-etage-4", "building-1", "401", "t"));
+        assertEquals("gateway-lab", EdgeRegistry.verified("gateway-lab", "building-1", "201", "t"));
     }
 }

@@ -74,19 +74,19 @@ class IncidentServiceDetectionTest {
 
     private Incident newDetection(String type) {
         Incident incident = new Incident();
-        incident.setBuildingId("bld-01");
-        incident.setRoomId("room-1");
+        incident.setBuildingId("building-1");
+        incident.setRoomId("101");
         incident.setSensorId("sensor-1");
         incident.setType(type);
         incident.setSeverity("HIGH");
         incident.setDescription("détection");
-        incident.setAffectedRoomIds(List.of("room-1"));
+        incident.setAffectedRoomIds(List.of("101"));
         return incident;
     }
 
     @Test
     void manualReportFiresIncidentChangedButNeverIncidentDetected() {
-        Incident reported = service.saveReported("bld-01", "room-1", "FIRE", "fumée dans le couloir");
+        Incident reported = service.saveReported("building-1", "101", "FIRE", "fumée dans le couloir");
 
         assertEquals(1, changed.fired.size());
         assertEquals("CREATED", changed.fired.get(0).change());
@@ -110,7 +110,7 @@ class IncidentServiceDetectionTest {
     void firstSensorConfirmationOfManualReportFiresDetectedOnceThenNeverAgain() {
         for (String type : List.of("FIRE", "GAS_LEAK")) {
             detected.fired.clear();
-            Incident reported = service.saveReported("bld-01", "room-" + type, type, "signalement");
+            Incident reported = service.saveReported("building-1", "101", type, "signalement");
 
             Incident confirmed = service.saveDetected(detectedUpdateOf(reported, "HIGH", "sensor-1"));
             assertEquals(1, detected.fired.size(), type);
@@ -130,7 +130,7 @@ class IncidentServiceDetectionTest {
 
     @Test
     void acknowledgedManualReportConfirmedBySensorFiresDetectedAndKeepsStatus() {
-        Incident reported = service.saveReported("bld-01", "room-1", "FIRE", "signalement");
+        Incident reported = service.saveReported("building-1", "101", "FIRE", "signalement");
         service.updateStatus(reported.getId(), "ACKNOWLEDGED");
 
         Incident confirmed = service.saveDetected(detectedUpdateOf(reported, "HIGH", "sensor-1"));
@@ -141,7 +141,7 @@ class IncidentServiceDetectionTest {
 
     @Test
     void concurrentConfirmationsOfTheSameManualReportFireDetectedExactlyOnce() throws Exception {
-        Incident reported = service.saveReported("bld-01", "room-1", "FIRE", "signalement");
+        Incident reported = service.saveReported("building-1", "101", "FIRE", "signalement");
         int threads = 16;
         List<Incident> copies = new ArrayList<>();
         for (int i = 0; i < threads; i++) {

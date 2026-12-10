@@ -33,8 +33,8 @@ class MqttSessionAndDedupTest {
     private static SensorReading reading(String edgeId, String sensorId, long timestamp) {
         SensorReading r = new SensorReading();
         r.setEdgeId(edgeId);
-        r.setBuildingId("bld-01");
-        r.setRoomId("room-301");
+        r.setBuildingId("building-1");
+        r.setRoomId("301");
         r.setSensorId(sensorId);
         r.setTimestamp(timestamp);
         return r;

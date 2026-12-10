@@ -36,16 +36,16 @@ class BuildingScopeResolverTest {
     void admin_seesAllBuildings_withoutLookingUpTheAccount() {
         BuildingScope scope = resolver.resolve("admin", "ADMIN");
         assertTrue(scope.isAll());
-        assertTrue(scope.allows("bld-02"));
+        assertTrue(scope.allows("building-2"));
         assertEquals(0, lookups.get());
     }
 
     @Test
     void occupantWithBuildings_isLimitedToThem() {
-        user("alice", "OCCUPANT", List.of("bld-01"));
+        user("alice", "OCCUPANT", List.of("building-1"));
         BuildingScope scope = resolver.resolve("alice", "OCCUPANT");
-        assertTrue(scope.allows("bld-01"));
-        assertFalse(scope.allows("bld-02"));
+        assertTrue(scope.allows("building-1"));
+        assertFalse(scope.allows("building-2"));
         assertFalse(scope.allows(null), "mesure sans bâtiment : jamais pour un OCCUPANT");
     }
 
@@ -58,9 +58,9 @@ class BuildingScopeResolverTest {
             BuildingScope scope = resolver.resolve(name, "OCCUPANT");
             assertFalse(scope.isAll(), name);
             assertEquals(Set.of(), scope.buildingIds(), name);
-            assertFalse(scope.allows("bld-01"), name);
+            assertFalse(scope.allows("building-1"), name);
         }
-        assertFalse(resolver.resolve(null, null).allows("bld-01"));
+        assertFalse(resolver.resolve(null, null).allows("building-1"));
     }
 
     /** Contexte qui n'est PAS un ScopedSecurityContext : comme le mandataire injecté par RESTEasy. */
@@ -77,13 +77,13 @@ class BuildingScopeResolverTest {
 
     @Test
     void wrappedContextOfRestEasy_isResolvedFromIdentityAndRole() {
-        user("alice", "OCCUPANT", List.of("bld-01"));
+        user("alice", "OCCUPANT", List.of("building-1"));
         assertTrue(resolver.scopeOf(wrapped("admin", "ADMIN")).isAll(), "ADMIN via le mandataire : tous");
         BuildingScope alice = resolver.scopeOf(wrapped("alice", "OCCUPANT"));
-        assertTrue(alice.allows("bld-01"));
-        assertFalse(alice.allows("bld-02"));
-        assertFalse(resolver.scopeOf(wrapped(null, null)).allows("bld-01"), "non authentifié : aucun");
-        assertFalse(resolver.scopeOf(null).allows("bld-01"));
+        assertTrue(alice.allows("building-1"));
+        assertFalse(alice.allows("building-2"));
+        assertFalse(resolver.scopeOf(wrapped(null, null)).allows("building-1"), "non authentifié : aucun");
+        assertFalse(resolver.scopeOf(null).allows("building-1"));
     }
 
     @Test
@@ -91,20 +91,20 @@ class BuildingScopeResolverTest {
         BuildingScopeResolver failing = new BuildingScopeResolver();
         AtomicInteger calls = new AtomicInteger();
         failing.init(u -> { calls.incrementAndGet(); throw new IllegalStateException("MongoDB indisponible"); }, now::get);
-        assertFalse(failing.resolve("alice", "OCCUPANT").allows("bld-01"));
+        assertFalse(failing.resolve("alice", "OCCUPANT").allows("building-1"));
         failing.resolve("alice", "OCCUPANT");
         assertEquals(2, calls.get(), "refus non mis en cache : nouvelle lecture à la requête suivante");
     }
 
     @Test
     void cache_oneLookupPerMinute_thenAssignmentChangesApply() {
-        user("alice", "OCCUPANT", List.of("bld-01"));
+        user("alice", "OCCUPANT", List.of("building-1"));
         resolver.resolve("alice", "OCCUPANT");
         resolver.resolve("alice", "OCCUPANT");
         assertEquals(1, lookups.get());
-        users.get("alice").setBuildingIds(List.of("bld-02"));
+        users.get("alice").setBuildingIds(List.of("building-2"));
         now.addAndGet(BuildingScopeResolver.CACHE_MILLIS + 1);
-        assertTrue(resolver.resolve("alice", "OCCUPANT").allows("bld-02"));
-        assertFalse(resolver.resolve("alice", "OCCUPANT").allows("bld-01"));
+        assertTrue(resolver.resolve("alice", "OCCUPANT").allows("building-2"));
+        assertFalse(resolver.resolve("alice", "OCCUPANT").allows("building-1"));
     }
 }
