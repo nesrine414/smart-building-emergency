@@ -5,11 +5,15 @@
 # (ou plus court : bash deploy/compose.sh up -d)
 #
 # Ce que ce fichier change par rapport au développement :
-#   - Docker publie ses ports en contournant le pare-feu ufw de la machine : MongoDB n'est donc
-#     publié que sur 127.0.0.1, et le port MQTT en clair 1883 n'est plus publié du tout ;
+#   - Docker publie ses ports en contournant le pare-feu ufw de la machine : MongoDB, Node-RED,
+#     Ollama, MCP et JupyterLab ne sont publiés que sur 127.0.0.1, et le port MQTT en clair 1883
+#     n'est plus publié du tout ;
 #   - HiveMQ utilise config-tls-only.xml, quel que soit HIVEMQ_CONFIG dans .env ;
 #   - MongoDB demande un compte (MONGO_ROOT_USER / MONGO_ROOT_PASSWORD) et son cache est limité ;
-#   - le service sbe-ml publie le score de risque en continu et redémarre seul.
+#   - le service sbe-ml publie le score de risque en continu et redémarre seul ;
+#   - Ollama (LLM), le serveur MCP et JupyterLab tournent sur la VM, jamais exposés sur Internet :
+#     WildFly (sur l'hôte) les joint via localhost, JupyterLab est servi sur Tailscale
+#     par `sudo tailscale serve --bg 8888`.
 # « !override » remplace la liste du fichier de base au lieu de s'y ajouter (Compose 2.24 ou plus).
 services:
   mongodb:
@@ -28,8 +32,12 @@ services:
       - /tmp:rw,noexec,nosuid,size=64m
 
   nodered:
+    # Le dossier ./nodered appartient à sbe : Node-RED doit tourner avec son UID pour y écrire.
+    user: "${SBE_UID:-1000}:${SBE_GID:-1000}"
     ports: !override
-      - "127.0.0.1:1880:1880"      
+      - "127.0.0.1:1880:1880"
+    volumes:
+      - ./infra/mqtt/certs/ca.pem:/data/ca.pem:ro
 
   hivemq:
     ports: !override
@@ -56,6 +64,7 @@ services:
     environment:
       MQTT_ML_PASSWORD: ${MQTT_ML_PASSWORD:?MQTT_ML_PASSWORD manque dans .env}
     volumes:
+      # Le modèle doit exister sur l'hôte : ./iot/mlops/models/model-v2.joblib
       - ./iot/mlops/models:/app/models
       - ./iot/mlops/data:/app/data:ro
       - ./infra/mqtt/certs/ca.pem:/app/ca.pem:ro
@@ -76,9 +85,14 @@ services:
     restart: unless-stopped
     volumes:
       - ollama_data:/root/.ollama
-    expose:
-      - "11434"
-    mem_limit: 7g
+    # WildFly tourne sur l'hôte : il lui faut un port publié, mais seulement sur la boucle locale.
+    ports:
+      - "127.0.0.1:11434:11434"
+    environment:
+      # Garde le modèle en mémoire : pas de chargement à froid pendant la démo.
+      OLLAMA_KEEP_ALIVE: 24h
+    # llama3.2:3b ≈ 3 Go en mémoire ; 4 Go laisse de la place à WildFly, Mongo et HiveMQ (VM 7,6 Go).
+    mem_limit: 4g
     healthcheck:
       test: ["CMD", "ollama", "list"]
       interval: 30s
@@ -86,17 +100,41 @@ services:
       retries: 3
       start_period: 60s
 
+  # Serveur MCP (Nesrine) : à compléter quand son code est prêt (dossier, port, route /health).
+  # mcp-server:
+  #   build: ./iot/mcp
+  #   container_name: smart-building-mcp
+  #   restart: unless-stopped
+  #   ports:
+  #     - "127.0.0.1:8765:8765"     # api.war : MCP_SERVER_URL=http://localhost:8765
+  #   environment:
+  #     MONGO_URI: ${MONGO_BI_URI:?MONGO_BI_URI manque dans .env}
+  #   depends_on:
+  #     - mongodb
+  #   read_only: true
+  #   cap_drop:
+  #     - ALL
+  #   mem_limit: 256m
+
   jupyter:
-    image: jupyter/base-notebook:latest
+    # Image construite depuis quay.io/jupyter/base-notebook + pandas, pymongo, matplotlib.
+    build: ./infra/jupyter
+    image: sbe-jupyter:local
     container_name: smart-building-jupyter
     restart: unless-stopped
     environment:
-      JUPYTER_TOKEN: ${JUPYTER_TOKEN:?Define JUPYTER_TOKEN in .env}
+      JUPYTER_TOKEN: ${JUPYTER_TOKEN:?JUPYTER_TOKEN manque dans .env}
+      # Dans le réseau Docker, Mongo s'appelle "mongodb" (pas localhost). Compte en lecture seule conseillé :
+      # mongodb://bi_reader:MOT_DE_PASSE@mongodb:27017/smartbuilding?authSource=admin
+      MONGO_URI: ${MONGO_BI_URI:?MONGO_BI_URI manque dans .env}
     volumes:
       - jupyter_data:/home/jovyan/work
-    expose:
-      - "8888"
-    mem_limit: 2g
+    # Publié sur la boucle locale seulement ; accès jury via `sudo tailscale serve --bg 8888`.
+    ports:
+      - "127.0.0.1:8888:8888"
+    depends_on:
+      - mongodb
+    mem_limit: 1g
     healthcheck:
       test:
         - CMD
@@ -107,6 +145,7 @@ services:
       timeout: 10s
       retries: 3
       start_period: 60s
+
 volumes:
   ollama_data:
   jupyter_data:
