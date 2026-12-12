@@ -27,6 +27,10 @@ services:
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m
 
+  nodered:
+    ports: !override
+      - "127.0.0.1:1880:1880"      
+
   hivemq:
     ports: !override
       - "8883:8883"
@@ -65,3 +69,44 @@ services:
       retries: 3
       start_period: 60s
     mem_limit: 768m
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: smart-building-ollama
+    restart: unless-stopped
+    volumes:
+      - ollama_data:/root/.ollama
+    expose:
+      - "11434"
+    mem_limit: 7g
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  jupyter:
+    image: jupyter/base-notebook:latest
+    container_name: smart-building-jupyter
+    restart: unless-stopped
+    environment:
+      JUPYTER_TOKEN: ${JUPYTER_TOKEN:?Define JUPYTER_TOKEN in .env}
+    volumes:
+      - jupyter_data:/home/jovyan/work
+    expose:
+      - "8888"
+    mem_limit: 2g
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import socket; s=socket.create_connection(('127.0.0.1',8888),3); s.close()"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+volumes:
+  ollama_data:
+  jupyter_data:
