@@ -1,7 +1,7 @@
 package com.smartbuilding.iam;
 
 import com.smartbuilding.iam.controllers.AuthService;
-import com.smartbuilding.iam.OidcKeyService;
+import com.smartbuilding.iam.controllers.OidcKeyService;
 import com.smartbuilding.entities.User;
 import com.smartbuilding.repositories.UserRepository;
 import com.smartbuilding.security.PasswordUtil;
