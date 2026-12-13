@@ -2,10 +2,8 @@ package com.smartbuilding.iam.controllers;
 
 import com.smartbuilding.entities.User;
 import com.smartbuilding.repositories.UserRepository;
-
 import com.smartbuilding.security.OidcIssuerConfig;
 import com.smartbuilding.security.PasswordUtil;
-
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -47,16 +45,36 @@ public class AuthService {
     private OidcKeyService keyService;
 
     /**
+     * Result of an authentication attempt.
+     */
+    public sealed interface AuthResult permits AuthResult.Success, AuthResult.InvalidRequest, AuthResult.InvalidCredentials, AuthResult.RateLimited, AuthResult.ServerError {
+        /** Authentication successful with token data. */
+        record Success(String token, String tokenType, String role, String name, long expiresAt) implements AuthResult {}
+
+        /** Invalid request (missing body, missing fields, empty, too long). */
+        record InvalidRequest(String message) implements AuthResult {}
+
+        /** Invalid credentials (user not found or wrong password). */
+        record InvalidCredentials() implements AuthResult {}
+
+        /** Rate limited (too many attempts). */
+        record RateLimited() implements AuthResult {}
+
+        /** Server error (token generation failed, incomplete user data, exception). */
+        record ServerError(String message) implements AuthResult {}
+    }
+
+    /**
      * Authentifie un utilisateur et génère un token JWT RS256.
      *
      * @param username nom d'utilisateur
      * @param password mot de passe en clair
-     * @return Map contenant token, tokenType, role, name, expiresAt ; ou null si échec
+     * @return AuthResult indiquant le résultat de l'authentification
      */
-    public Map<String, Object> authenticate(String username, String password) {
+    public AuthResult authenticate(String username, String password) {
         // 1. Validation des entrées
         if (username == null || password == null) {
-            return null;
+            return new AuthResult.InvalidRequest("Corps de la requête manquant.");
         }
 
         username = username.trim();
@@ -65,7 +83,7 @@ public class AuthService {
                 || password.isEmpty()
                 || username.length() > MAX_USERNAME_LENGTH
                 || password.length() > MAX_PASSWORD_LENGTH) {
-            return null;
+            return new AuthResult.InvalidRequest("Identifiants invalides.");
         }
 
         // 2. Clé normalisée pour la limitation des tentatives
@@ -73,7 +91,7 @@ public class AuthService {
 
         // 3. Vérification de la limitation des tentatives
         if (isRateLimited(attemptKey)) {
-            return Map.of("rateLimited", true);
+            return new AuthResult.RateLimited();
         }
 
         // 4. Recherche de l'utilisateur et vérification du mot de passe
@@ -82,7 +100,7 @@ public class AuthService {
 
             if (optUser.isEmpty()) {
                 registerFailedAttempt(attemptKey);
-                return null;
+                return new AuthResult.InvalidCredentials();
             }
 
             User user = optUser.get();
@@ -92,7 +110,7 @@ public class AuthService {
                     || passwordHash.isBlank()
                     || !PasswordUtil.verifyPassword(password, passwordHash)) {
                 registerFailedAttempt(attemptKey);
-                return null;
+                return new AuthResult.InvalidCredentials();
             }
 
             // 5. Vérification des informations nécessaires à la création du token
@@ -101,7 +119,7 @@ public class AuthService {
                     || user.getRole() == null
                     || user.getName() == null) {
                 LOG.severe("Compte utilisateur incomplet.");
-                return null;
+                return new AuthResult.ServerError("Impossible de finaliser l'authentification.");
             }
 
             // 6. Réinitialisation du compteur après authentification réussie
@@ -127,17 +145,11 @@ public class AuthService {
             long expiresAt = System.currentTimeMillis() + (15 * 60 * 1000L);
 
             // 9. Réponse sans informations sensibles
-            return Map.of(
-                    "token", token,
-                    "tokenType", "Bearer",
-                    "role", user.getRole(),
-                    "name", user.getName(),
-                    "expiresAt", expiresAt
-            );
+            return new AuthResult.Success(token, "Bearer", user.getRole(), user.getName(), expiresAt);
 
         } catch (Exception e) {
             LOG.log(Level.SEVERE, "Échec du traitement de l'authentification.", e);
-            return null;
+            return new AuthResult.ServerError("Une erreur interne est survenue.");
         }
     }
 

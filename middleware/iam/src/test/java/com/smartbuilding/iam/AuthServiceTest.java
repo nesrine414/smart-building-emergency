@@ -11,7 +11,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import java.lang.reflect.Field;
-import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -93,91 +92,89 @@ public class AuthServiceTest {
     }
 
     @Test
-    public void testAuthenticate_Success_ReturnsToken() {
-        Map<String, Object> result = authService.authenticate("occupant", "occupant123");
+    public void testAuthenticate_Success_ReturnsSuccessResult() {
+        AuthService.AuthResult result = authService.authenticate("occupant", "occupant123");
 
-        assertNotNull(result);
-        assertTrue(result.containsKey("token"));
-        assertTrue(result.containsKey("tokenType"));
-        assertEquals("Bearer", result.get("tokenType"));
-        assertTrue(result.containsKey("role"));
-        assertEquals("OCCUPANT", result.get("role"));
-        assertTrue(result.containsKey("name"));
-        assertEquals("Test Occupant", result.get("name"));
-        assertTrue(result.containsKey("expiresAt"));
-        assertTrue(((Number) result.get("expiresAt")).longValue() > System.currentTimeMillis());
+        assertInstanceOf(AuthService.AuthResult.Success.class, result);
+        AuthService.AuthResult.Success success = (AuthService.AuthResult.Success) result;
+        assertNotNull(success.token());
+        assertEquals("Bearer", success.tokenType());
+        assertEquals("OCCUPANT", success.role());
+        assertEquals("Test Occupant", success.name());
+        assertTrue(success.expiresAt() > System.currentTimeMillis());
     }
 
     @Test
-    public void testAuthenticate_InvalidCredentials_ReturnsNull() {
-        Map<String, Object> result = authService.authenticate("occupant", "wrongpassword");
+    public void testAuthenticate_InvalidCredentials_ReturnsInvalidCredentials() {
+        AuthService.AuthResult result = authService.authenticate("occupant", "wrongpassword");
 
-        assertNull(result);
+        assertInstanceOf(AuthService.AuthResult.InvalidCredentials.class, result);
     }
 
     @Test
-    public void testAuthenticate_UserNotFound_ReturnsNull() {
-        Map<String, Object> result = authService.authenticate("nonexistent", "password");
+    public void testAuthenticate_UserNotFound_ReturnsInvalidCredentials() {
+        AuthService.AuthResult result = authService.authenticate("nonexistent", "password");
 
-        assertNull(result);
+        assertInstanceOf(AuthService.AuthResult.InvalidCredentials.class, result);
     }
 
     @Test
-    public void testAuthenticate_NullUsername_ReturnsNull() {
-        Map<String, Object> result = authService.authenticate(null, "password");
+    public void testAuthenticate_NullUsername_ReturnsInvalidRequest() {
+        AuthService.AuthResult result = authService.authenticate(null, "password");
 
-        assertNull(result);
+        assertInstanceOf(AuthService.AuthResult.InvalidRequest.class, result);
+        AuthService.AuthResult.InvalidRequest ir = (AuthService.AuthResult.InvalidRequest) result;
+        assertNotNull(ir.message());
     }
 
     @Test
-    public void testAuthenticate_NullPassword_ReturnsNull() {
-        Map<String, Object> result = authService.authenticate("occupant", null);
+    public void testAuthenticate_NullPassword_ReturnsInvalidRequest() {
+        AuthService.AuthResult result = authService.authenticate("occupant", null);
 
-        assertNull(result);
+        assertInstanceOf(AuthService.AuthResult.InvalidRequest.class, result);
     }
 
     @Test
-    public void testAuthenticate_EmptyUsername_ReturnsNull() {
-        Map<String, Object> result = authService.authenticate("", "password");
+    public void testAuthenticate_EmptyUsername_ReturnsInvalidRequest() {
+        AuthService.AuthResult result = authService.authenticate("", "password");
 
-        assertNull(result);
+        assertInstanceOf(AuthService.AuthResult.InvalidRequest.class, result);
     }
 
     @Test
-    public void testAuthenticate_EmptyPassword_ReturnsNull() {
-        Map<String, Object> result = authService.authenticate("occupant", "");
+    public void testAuthenticate_EmptyPassword_ReturnsInvalidRequest() {
+        AuthService.AuthResult result = authService.authenticate("occupant", "");
 
-        assertNull(result);
+        assertInstanceOf(AuthService.AuthResult.InvalidRequest.class, result);
     }
 
     @Test
-    public void testAuthenticate_UsernameTooLong_ReturnsNull() {
+    public void testAuthenticate_UsernameTooLong_ReturnsInvalidRequest() {
         String longUsername = "a".repeat(129);
-        Map<String, Object> result = authService.authenticate(longUsername, "password");
+        AuthService.AuthResult result = authService.authenticate(longUsername, "password");
 
-        assertNull(result);
+        assertInstanceOf(AuthService.AuthResult.InvalidRequest.class, result);
     }
 
     @Test
-    public void testAuthenticate_PasswordTooLong_ReturnsNull() {
+    public void testAuthenticate_PasswordTooLong_ReturnsInvalidRequest() {
         String longPassword = "a".repeat(1025);
-        Map<String, Object> result = authService.authenticate("occupant", longPassword);
+        AuthService.AuthResult result = authService.authenticate("occupant", longPassword);
 
-        assertNull(result);
+        assertInstanceOf(AuthService.AuthResult.InvalidRequest.class, result);
     }
 
     @Test
     public void testAuthenticate_RateLimiting_BlocksAfterMaxAttempts() {
         // 5 échecs
         for (int i = 0; i < 5; i++) {
-            Map<String, Object> result = authService.authenticate("occupant", "wrongpassword");
-            assertNull(result);
+            AuthService.AuthResult result = authService.authenticate("occupant", "wrongpassword");
+            assertInstanceOf(AuthService.AuthResult.InvalidCredentials.class, result);
         }
 
         // 6e tentative : rate limited
-        Map<String, Object> result = authService.authenticate("occupant", "wrongpassword");
-        assertNotNull(result);
-        assertTrue(Boolean.TRUE.equals(result.get("rateLimited")));
+        AuthService.AuthResult result = authService.authenticate("occupant", "wrongpassword");
+        assertInstanceOf(AuthService.AuthResult.RateLimited.class, result);
     }
 
     @Test
@@ -188,13 +185,12 @@ public class AuthServiceTest {
         }
 
         // Succès : remet le compteur à zéro
-        Map<String, Object> result = authService.authenticate("occupant", "occupant123");
-        assertNotNull(result);
-        assertTrue(result.containsKey("token"));
+        AuthService.AuthResult result = authService.authenticate("occupant", "occupant123");
+        assertInstanceOf(AuthService.AuthResult.Success.class, result);
 
         // Nouvelle tentative avec mauvais mot de passe : compteur repart de 1
         result = authService.authenticate("occupant", "wrongpassword");
-        assertNull(result); // pas rate limited, juste échec normal
+        assertInstanceOf(AuthService.AuthResult.InvalidCredentials.class, result); // pas rate limited
     }
 
     @Test
@@ -205,8 +201,7 @@ public class AuthServiceTest {
         }
 
         // Tentative en minuscules : doit être bloquée
-        Map<String, Object> result = authService.authenticate("occupant", "wrongpassword");
-        assertNotNull(result);
-        assertTrue(Boolean.TRUE.equals(result.get("rateLimited")));
+        AuthService.AuthResult result = authService.authenticate("occupant", "wrongpassword");
+        assertInstanceOf(AuthService.AuthResult.RateLimited.class, result);
     }
 }
