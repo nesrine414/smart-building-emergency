@@ -78,7 +78,7 @@ class PushServiceCleanupTest {
         s.setEndpoint(endpoint);
         s.setP256dh(base64Url(point));
         s.setAuth(base64Url(auth));
-        s.setRoomId("room-101");
+        s.setRoomId("101");
         return s;
     }
 

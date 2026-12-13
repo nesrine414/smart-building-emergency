@@ -34,8 +34,8 @@ public class BuildingManager {
             }
         }
 
-        // Salles de référence (contrats 3 & 7), dont room-301 : salle de l'Edge pi-etage-3 (3e étage,
-        // droits RBAC limités à room-301). Chaque salle absente est ajoutée par identifiant : une base
+        // Salles de référence (contrats 3 & 7), dont 301 : salle de l'Edge pi-etage-3 (3e étage,
+        // droits RBAC limités à 301). Chaque salle absente est ajoutée par identifiant : une base
         // déjà initialisée reçoit aussi les nouvelles salles ; une salle existante n'est jamais modifiée.
         for (Room room : REFERENCE_ROOMS) {
             if (roomRepository.findById(room.getId()).isEmpty()) {
@@ -48,7 +48,7 @@ public class BuildingManager {
         String[] prefixes = {"gas", "smoke", "temp", "hum", "motion"};
 
         for (Room room : REFERENCE_ROOMS) {
-            String num = room.getId().replace("room-", "");
+            String num = room.getId();
             for (int i = 0; i < types.length; i++) {
                 String sId = prefixes[i] + "-" + num;
                 if (sensorRepository.findById(sId).isEmpty()) {
@@ -58,7 +58,7 @@ public class BuildingManager {
         }
     }
 
-    /** Salles de référence. Disposition de room-301 calquée sur room-101 / room-201 (même colonne). */
+    /** Salles de référence. Disposition de 301 calquée sur 101 / 201 (même colonne). */
     static final List<Room> REFERENCE_ROOMS = List.of(
             new Room("101", "building-1", "101", 1, 5, 10, 40, 35, "Escalier A"),
             new Room("201", "building-1", "201", 2, 5, 10, 40, 35, "Escalier A"),

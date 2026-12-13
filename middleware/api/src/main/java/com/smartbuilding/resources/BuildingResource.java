@@ -97,7 +97,7 @@ public class BuildingResource {
         )).build();
     }
 
-    // GET /api/sensors?roomId=room-101 (Connecté requis)
+    // GET /api/sensors?roomId=101 (Connecté requis)
     @GET
     @Path("/sensors")
     public List<Sensor> getSensors(@QueryParam("roomId") String roomId, @Context SecurityContext securityContext) {
