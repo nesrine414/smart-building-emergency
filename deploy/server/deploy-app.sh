@@ -308,7 +308,7 @@ mkdir -p "$RELEASES_DIR"
 exec 9>"${RELEASES_DIR}/.lock"
 flock -w 900 9 || die "un autre déploiement tourne depuis 15 minutes"
 
-STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+STAMP="$(date -u +%Y%m%dT%H%M%S%NZ)"
 NAME="${STAMP}-${SHA:0:7}"
 [[ -n "${SHA}" ]] || NAME="${STAMP}-nogit"
 REL="${RELEASES_DIR}/${NAME}"
