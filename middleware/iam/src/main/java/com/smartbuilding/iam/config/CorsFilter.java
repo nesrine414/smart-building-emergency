@@ -1,4 +1,4 @@
-package com.smartbuilding.iam;
+package com.smartbuilding.iam.config;
 
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
