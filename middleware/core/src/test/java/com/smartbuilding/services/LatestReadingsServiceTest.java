@@ -73,7 +73,7 @@ class LatestReadingsServiceTest {
 
     @Test
     void windowIsBounded() {
-        insert("pi-etage-3", "room-301", "gas-301", 3 * 3_600_000L, 1800);
+        insert("pi-etage-3", "301", "gas-301", 3 * 3_600_000L, 1800);
         assertEquals(0, service.latestPerSensor(1, now).size());
         assertEquals(1, service.latestPerSensor(4, now).size());
         assertEquals(1, service.latestPerSensor(10_000, now).size(), "plafonné à 168 h");

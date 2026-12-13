@@ -26,7 +26,7 @@ python simulator.py --scenario fire          # fumée et température montent da
 python simulator.py --count 5 --interval 1   # 5 cycles, un par seconde, puis arrêt
 ```
 
-Options : `--host`, `--port`, `--building` (défaut `bld-01`), `--rooms` (défaut `101,102,201`),
+Options : `--host`, `--port`, `--building` (défaut `building-1`), `--rooms` (défaut `101,102,201`),
 `--scenario`, `--interval`, `--count`, et depuis l'étape 3 `--tls`, `--cafile`, `--username`, `--password`.
 
 Le scénario touche la **première** salle de `--rooms` : `--rooms 201,101,102 --scenario fire` simule
@@ -52,7 +52,7 @@ Dans un scénario, la valeur d'alerte est atteinte en 30 cycles (1 minute avec l
 
 ## Format des messages
 
-Topic : `smartbuilding/{buildingId}/{roomId}/{type}`, par exemple `smartbuilding/bld-01/room-101/GAS`.
+Topic : `smartbuilding/{buildingId}/{roomId}/{type}`, par exemple `smartbuilding/building-1/101/GAS`.
 
 ```json
 {"sensorId": "gas-101", "type": "GAS", "value": 412.5, "unit": "ppm", "timestamp": 1762354800000}

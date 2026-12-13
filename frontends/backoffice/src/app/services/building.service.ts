@@ -29,9 +29,9 @@ export class BuildingService {
           id: 'floor-0',
           name: 'Ground Floor',
           rooms: [
-            { id: 'room-101', name: 'Office 101', type: 'OFFICE' },
-            { id: 'room-102', name: 'Office 102', type: 'OFFICE' },
-            { id: 'room-103', name: 'Office 103', type: 'OFFICE' }
+            { id: '101', name: 'Office 101', type: 'OFFICE' },
+            { id: '102', name: 'Office 102', type: 'OFFICE' },
+            { id: '103', name: 'Office 103', type: 'OFFICE' }
           ]
         }
       ]

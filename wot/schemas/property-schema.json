@@ -34,11 +34,11 @@
                 },
                 "buildingId": {
                     "type": "string",
-                    "example": "bld-01"
+                    "example": "building-1"
                 },
                 "roomId": {
                     "type": "string",
-                    "example": "room-101"
+                    "example": "101"
                 },
                 "timestamp": {
                     "type": "integer",
@@ -58,7 +58,7 @@
             "properties": {
                 "buildingId": {
                     "type": "string",
-                    "example": "bld-01"
+                    "example": "building-1"
                 },
                 "status": {
                     "type": "string",
@@ -83,11 +83,11 @@
             "properties": {
                 "id": {
                     "type": "string",
-                    "example": "room-101"
+                    "example": "101"
                 },
                 "buildingId": {
                     "type": "string",
-                    "example": "bld-01"
+                    "example": "building-1"
                 },
                 "roomNumber": {
                     "type": "string",

@@ -186,7 +186,7 @@ class IncidentServiceDetectionTest {
 
     @Test
     void incidentResolvedMeanwhileIsNotModifiedNorReannounced() {
-        Incident reported = service.saveReported("bld-01", "room-1", "FIRE", "signalement");
+        Incident reported = service.saveReported("building-1", "101", "FIRE", "signalement");
         Incident stale = detectedUpdateOf(reported, "HIGH", "sensor-1");
         service.updateStatus(reported.getId(), "RESOLVED");
         int changesBefore = changed.fired.size();
@@ -201,7 +201,7 @@ class IncidentServiceDetectionTest {
 
     @Test
     void humanReportIsPreservedWhenASensorConfirmsIt() {
-        Incident reported = service.saveReported("bld-01", "room-1", "FIRE", "fumée dans le couloir");
+        Incident reported = service.saveReported("building-1", "101", "FIRE", "fumée dans le couloir");
         assertEquals("fumée dans le couloir", reported.getReportedDescription());
         assertEquals(reported.getTimestamp(), reported.getReportedAt());
 
@@ -227,12 +227,12 @@ class IncidentServiceDetectionTest {
     @Test
     void legacyManualReportKeepsItsTextWhenConfirmed() {
         collection.insertOne(new Document("_id", "legacy-manual")
-                .append("buildingId", "bld-01").append("roomId", "room-1")
+                .append("buildingId", "building-1").append("roomId", "101")
                 .append("sensorId", null).append("type", "GAS_LEAK")
                 .append("severity", "MEDIUM").append("status", "OPEN")
                 .append("description", "odeur de gaz signalée")
                 .append("timestamp", 2000L).append("updatedAt", 2000L)
-                .append("affectedRoomIds", List.of("room-1")));
+                .append("affectedRoomIds", List.of("101")));
 
         Incident legacy = service.findById("legacy-manual").orElseThrow();
         assertEquals("odeur de gaz signalée", legacy.getReportedDescription());
@@ -287,7 +287,7 @@ class IncidentServiceDetectionTest {
 
     @Test
     void manualReportCannotBeConfirmedWhileAnotherInstanceHoldsTheActiveDetection() {
-        Incident reported = service.saveReported("bld-01", "room-1", "FIRE", "signalement");
+        Incident reported = service.saveReported("building-1", "101", "FIRE", "signalement");
         RecordingEvent<IncidentDetected> otherDetected = new RecordingEvent<>();
         otherInstance(otherDetected).saveDetected(newDetection("FIRE"));
 
@@ -301,7 +301,7 @@ class IncidentServiceDetectionTest {
     @Test
     void concurrentAdminStatusChangesNeverReopenAResolvedIncident() throws Exception {
         for (int round = 0; round < 20; round++) {
-            Incident incident = service.saveReported("bld-01", "room-" + round, "FIRE", "signalement");
+            Incident incident = service.saveReported("building-1", String.valueOf(101 + round), "FIRE", "signalement");
             int threads = 8;
             ExecutorService pool = Executors.newFixedThreadPool(threads);
             CountDownLatch start = new CountDownLatch(1);
@@ -337,11 +337,11 @@ class IncidentServiceDetectionTest {
     @Test
     void legacyDetectedIncidentWithoutDetectedAtIsNotReannounced() {
         collection.insertOne(new Document("_id", "legacy-1")
-                .append("buildingId", "bld-01").append("roomId", "room-1")
+                .append("buildingId", "building-1").append("roomId", "101")
                 .append("sensorId", "sensor-1").append("type", "FIRE")
                 .append("severity", "HIGH").append("status", "OPEN")
                 .append("timestamp", 1000L).append("updatedAt", 1000L)
-                .append("affectedRoomIds", List.of("room-1")));
+                .append("affectedRoomIds", List.of("101")));
 
         Incident legacy = service.findById("legacy-1").orElseThrow();
         assertEquals(1000L, legacy.getDetectedAt());

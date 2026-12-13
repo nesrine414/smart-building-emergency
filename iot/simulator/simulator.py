@@ -267,8 +267,8 @@ def parse_args():
 
     parser.add_argument(
         "--building",
-        default="bld-01",
-        help="identifiant du bâtiment (défaut : bld-01)",
+        default="building-1",
+        help="identifiant du bâtiment (défaut : building-1)",
     )
 
     parser.add_argument(
@@ -450,7 +450,7 @@ def main():
                 current_step = step
 
             for index, room_number in enumerate(rooms):
-                room_id = f"room-{room_number}"
+                room_id = room_number
 
                 for sensor_type in SENSOR_TYPES:
                     if index == 0 and args.scenario != "normal":
