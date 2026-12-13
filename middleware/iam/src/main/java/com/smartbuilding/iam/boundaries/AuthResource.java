@@ -1,10 +1,11 @@
 
-package com.smartbuilding.iam;
+package com.smartbuilding.iam.boundaries;
 
 import com.smartbuilding.entities.User;
 import com.smartbuilding.repositories.UserRepository;
 import com.smartbuilding.security.OidcIssuerConfig;
 import com.smartbuilding.security.PasswordUtil;
+import com.smartbuilding.iam.controllers.OidcKeyService;
 
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;

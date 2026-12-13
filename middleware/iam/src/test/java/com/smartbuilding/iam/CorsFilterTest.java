@@ -1,5 +1,7 @@
 package com.smartbuilding.iam;
 
+import com.smartbuilding.iam.config.CorsFilter;
+
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerResponseContext;
 import jakarta.ws.rs.core.MultivaluedHashMap;

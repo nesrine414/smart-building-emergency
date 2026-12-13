@@ -1,10 +1,11 @@
 
-package com.smartbuilding.iam;
+package com.smartbuilding.iam.boundaries;
 
 import com.smartbuilding.entities.User;
 import com.smartbuilding.repositories.UserRepository;
 import com.smartbuilding.security.PasswordUtil;
 import com.smartbuilding.security.OidcIssuerConfig;
+import com.smartbuilding.iam.controllers.OidcKeyService;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -819,7 +820,7 @@ public class OAuth2Resource {
      */
     static final String DEV_REDIRECT_URIS_ENV = "OIDC_DEV_REDIRECT_URIS";
 
-    static java.util.Set<String> devRedirectUris(String value) {
+    public static java.util.Set<String> devRedirectUris(String value) {
         if (value == null || value.isBlank()) {
             return java.util.Set.of();
         }

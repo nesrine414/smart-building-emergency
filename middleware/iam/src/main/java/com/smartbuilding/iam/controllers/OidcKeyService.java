@@ -1,4 +1,4 @@
-package com.smartbuilding.iam;
+package com.smartbuilding.iam.controllers;
 
 import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;

@@ -1,5 +1,7 @@
 package com.smartbuilding.iam;
 import com.nimbusds.jose.JWSAlgorithm;
+import com.smartbuilding.iam.boundaries.OAuth2Resource;
+import com.smartbuilding.iam.controllers.OidcKeyService;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.KeyUse;
 import com.nimbusds.jose.jwk.RSAKey;

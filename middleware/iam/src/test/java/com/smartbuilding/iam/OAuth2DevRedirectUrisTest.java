@@ -1,6 +1,7 @@
 package com.smartbuilding.iam;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import com.smartbuilding.iam.boundaries.OAuth2Resource;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Set;
