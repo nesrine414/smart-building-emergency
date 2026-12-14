@@ -19,7 +19,8 @@ SBE_MONGO_USER="$(value MONGO_ROOT_USER)"; SBE_MONGO_PASSWORD="$(value MONGO_ROO
 [[ -n "$SBE_MONGO_USER" && -n "$SBE_MONGO_PASSWORD" ]] || die "MONGO_ROOT_USER / MONGO_ROOT_PASSWORD vides dans $ENV_FILE"
 SBE_BI_PASSWORD="$(value MONGO_BI_PASSWORD || true)"
 if [[ -z "$SBE_BI_PASSWORD" ]]; then
-  SBE_BI_PASSWORD="$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 24)"
+  # openssl : « tr </dev/urandom | head » meurt de SIGPIPE (code 141) avec set -o pipefail.
+  SBE_BI_PASSWORD="$(openssl rand -hex 16)"
   printf '\nMONGO_BI_PASSWORD=%s\n' "$SBE_BI_PASSWORD" >>"$ENV_FILE"
   echo "MONGO_BI_PASSWORD généré dans $ENV_FILE"
 fi
