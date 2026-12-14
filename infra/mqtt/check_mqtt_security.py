@@ -196,6 +196,11 @@ def run_checks(args):
 
     print(f"Broker {args.host}:{args.port} (TLS, CA {args.cafile})\n")
     b, r = "bld-test", f"room-{uuid.uuid4().hex[:4]}"   # salle unique : n'interfère pas avec la démo
+    if os.environ.get("MQTT_DEVICE_SCOPE", "").strip():
+        # sbe-device est limité à une liste de salles (gen_credentials.py) : tester dans la salle de
+        # contrôle de cette liste, sinon les publications autorisées seraient refusées à tort.
+        b, r = "bld-test", "room-check"
+        print("MQTT_DEVICE_SCOPE actif : contrôles dans bld-test/room-check (à garder dans la liste)\n")
 
     print("1. Authentification")
     probe = Probe(args)
@@ -221,7 +226,7 @@ def run_checks(args):
 
     print("\n2. Abonnements (contrat 5)")
     report.check("sbe-backend peut s'abonner à smartbuilding/#", backend.subscribe("smartbuilding/#") is True)
-    report.check("sbe-device peut s'abonner à .../cmd", device.subscribe(f"smartbuilding/{b}/+/cmd") is True)
+    report.check("sbe-device peut s'abonner à .../cmd", device.subscribe(f"smartbuilding/{b}/{r}/cmd") is True)
     report.check("sbe-device ne peut PAS s'abonner à smartbuilding/#", device.subscribe("smartbuilding/#") is False)
     report.check("sbe-ml peut s'abonner aux mesures", all(
         ml.subscribe(f"smartbuilding/+/+/{t}") is True for t in ("GAS", "SMOKE", "TEMPERATURE", "HUMIDITY")))
