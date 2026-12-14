@@ -1,0 +1,2 @@
+{"name": "Retour à la normale", "duration": 0, "resetActuators": true,
+ "floors": {"101": "normal", "201": "normal", "301": "normal"}}

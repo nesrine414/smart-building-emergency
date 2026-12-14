@@ -5,4 +5,4 @@
 #     .\demo\incendie.ps1 -ViaServeur  # plan B : lancé sur le serveur par SSH
 param([switch]$Local, [switch]$ViaServeur, [int]$Count = 120)
 . (Join-Path $PSScriptRoot "_commun.ps1")
-Start-Scenario -Scenario 'fire' -Rooms '201,101,102' -Count $Count -Interval 1 -Local:$Local -ViaServeur:$ViaServeur
+Start-Scenario -Scenario 'fire' -Rooms '201,101,301' -Count $Count -Interval 1 -Local:$Local -ViaServeur:$ViaServeur

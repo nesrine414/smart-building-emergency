@@ -6,4 +6,4 @@
 set -euo pipefail
 # shellcheck source=demo/_commun.sh
 . "$(dirname "${BASH_SOURCE[0]}")/_commun.sh"
-start_scenario gas-leak 101,102,201 "${COUNT:-150}" "${1:-}"
+start_scenario gas-leak 101,201,301 "${COUNT:-150}" "${1:-}"

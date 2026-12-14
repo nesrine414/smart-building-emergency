@@ -1,0 +1,7 @@
+{
+  "name": "Deux alertes simultanées : incendie étage 1, fuite de gaz étage 3",
+  "phases": [
+    {"label": "Incendie 101 + fuite de gaz 301", "duration": 120, "floors": {"101": "fire", "301": "gas-leak"}}
+  ],
+  "then": "hold"
+}

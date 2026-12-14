@@ -1,0 +1,14 @@
+{
+  "name": "Démo finale (10 min) : normal, fumée étage 2, incident, retour normal",
+  "then": "normal",
+  "phases": [
+    {"label": "1. Mesures normales sur les 3 étages", "duration": 120,
+     "floors": {"101": "normal", "201": "normal", "301": "normal"}},
+    {"label": "2. Montée de la fumée à l'étage 2 (le score RISK du Pi monte)", "duration": 150,
+     "floors": {"201": "fire"}},
+    {"label": "3. Incident incendie : sirène, porte de secours, explication par l'IA", "duration": 180,
+     "floors": {"201": "fire"}},
+    {"label": "4. Retour à la normale, actionneurs au repos", "duration": 120,
+     "floors": {"101": "normal", "201": "normal", "301": "normal"}, "resetActuators": true}
+  ]
+}

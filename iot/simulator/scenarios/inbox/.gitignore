@@ -1,0 +1,3 @@
+# Dossier surveillé par simulator.py --watch : les fichiers déposés pendant une démo ne sont pas commités.
+*
+!.gitignore

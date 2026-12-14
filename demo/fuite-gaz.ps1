@@ -5,4 +5,4 @@
 #     .\demo\fuite-gaz.ps1 -ViaServeur  # plan B : lancé sur le serveur par SSH
 param([switch]$Local, [switch]$ViaServeur, [int]$Count = 150)
 . (Join-Path $PSScriptRoot "_commun.ps1")
-Start-Scenario -Scenario 'gas-leak' -Rooms '101,102,201' -Count $Count -Interval 1 -Local:$Local -ViaServeur:$ViaServeur
+Start-Scenario -Scenario 'gas-leak' -Rooms '101,201,301' -Count $Count -Interval 1 -Local:$Local -ViaServeur:$ViaServeur
