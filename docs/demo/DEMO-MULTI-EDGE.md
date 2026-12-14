@@ -55,6 +55,9 @@ au bout de 10 s sans commande, l'Edge applique lui-même le plan d'urgence (« r
 - [ ] Réseau : `Test-NetConnection mqtt.sbe-team.me -Port 8883` → `TcpTestSucceeded : True` (sur le Pi : `nc -vz mqtt.sbe-team.me 8883`).
 - [ ] Essai de 30 s : `demo\multi-edge.cmd` puis `check_floors.py --mqtt` → `OK`.
 - [ ] Back Office connecté en ADMIN, notifications autorisées dans le navigateur, son activé.
+- [ ] Back Office : **aucun incident ouvert** en 101, 201, 301 (résoudre ceux des répétitions). Le backend garde un
+      seul incident actif par salle et par type : un incendie rejoué sur un incident non résolu ne crée ni
+      incident ni commande, et seul le réflexe local de l'Edge (10 s) réagit.
 - [ ] Fenêtres placées, police du terminal agrandie, mode « ne pas déranger ».
 - [ ] Captures et vidéo de secours de chaque phase dans `docs/demo/captures/` (hors Git si lourdes).
 
