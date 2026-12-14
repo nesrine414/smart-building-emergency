@@ -13,7 +13,13 @@
 #   - le service sbe-ml publie le score de risque en continu et redémarre seul ;
 #   - Ollama (LLM), le serveur MCP et JupyterLab tournent sur la VM, jamais exposés sur Internet :
 #     WildFly (sur l'hôte) les joint via localhost, JupyterLab est servi sur Tailscale
-#     par `sudo tailscale serve --bg 8888`.
+#     par `sudo tailscale serve --bg 8888` ;
+#   - tous les services : restart unless-stopped (redémarrage seul après un Stop/Start de la VM),
+#     healthcheck, mémoire limitée, volumes nommés pour ce qui doit survivre (base, modèles Ollama,
+#     notebooks). Procédure de démarrage, d'arrêt et de dépannage : deploy/DOCKER-PROD.md.
+# Variables facultatives (.env) : un service mal configuré ne bloque jamais le reste de la pile.
+#   JUPYTER_TOKEN (16 car. min., sinon JupyterLab refuse de démarrer), MONGO_BI_URI (compte lecture seule,
+#   deploy/server/create-bi-user.sh), SBE_ML_EDGE_ID (source des scores RISK du serveur), COMPOSE_PROFILES=mcp.
 # « !override » remplace la liste du fichier de base au lieu de s'y ajouter (Compose 2.24 ou plus).
 services:
   mongodb:
@@ -30,6 +36,13 @@ services:
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m
+    healthcheck:
+      # ping est accepté sans authentification ; --norc : rien à écrire (système de fichiers en lecture seule).
+      test: ["CMD", "mongosh", "--quiet", "--norc", "--eval", "quit(db.adminCommand('ping').ok ? 0 : 1)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
 
   nodered:
     # Le dossier ./nodered appartient à sbe : Node-RED doit tourner avec son UID pour y écrire.
@@ -45,6 +58,13 @@ services:
     volumes:
       - ./infra/mqtt/hivemq/config-tls-only.xml:/opt/hivemq/conf/config.xml:ro
     mem_limit: 1g
+    healthcheck:
+      # Port TLS en écoute (l'image n'a ni curl ni client MQTT ; bash ouvre la connexion TCP).
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8883"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
 
   sbe-ml:
     build: ./iot/mlops
@@ -63,6 +83,8 @@ services:
       - hivemq
     environment:
       MQTT_ML_PASSWORD: ${MQTT_ML_PASSWORD:?MQTT_ML_PASSWORD manque dans .env}
+      # Distingue les scores du serveur de ceux du Raspberry Pi (sbe-ml-edge) dans les PWA.
+      SBE_ML_EDGE_ID: ${SBE_ML_EDGE_ID:-sbe-ml-cloud}
     volumes:
       # Le modèle doit exister sur l'hôte : ./iot/mlops/models/model-v2.joblib
       - ./iot/mlops/models:/app/models
@@ -100,33 +122,46 @@ services:
       retries: 3
       start_period: 60s
 
-  # Serveur MCP (Nesrine) : à compléter quand son code est prêt (dossier, port, route /health).
-  # mcp-server:
-  #   build: ./iot/mcp
-  #   container_name: smart-building-mcp
-  #   restart: unless-stopped
-  #   ports:
-  #     - "127.0.0.1:8765:8765"     # api.war : MCP_SERVER_URL=http://localhost:8765
-  #   environment:
-  #     MONGO_URI: ${MONGO_BI_URI:?MONGO_BI_URI manque dans .env}
-  #   depends_on:
-  #     - mongodb
-  #   read_only: true
-  #   cap_drop:
-  #     - ALL
-  #   mem_limit: 256m
+  # Serveur MCP (Nesrine, tâche 3) : outils en lecture seule sur MongoDB pour l'agent IA de api.war.
+  # Profil « mcp » : ignoré tant que son code (iot/mcp, Dockerfile, route /health) n'est pas commité.
+  # Activer : COMPOSE_PROFILES=mcp dans .env, puis bash deploy/compose.sh up -d mcp-server.
+  mcp-server:
+    profiles: ["mcp"]
+    build: ./iot/mcp
+    image: sbe-mcp:local
+    container_name: smart-building-mcp
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8765:8765"     # api.war (sur l'hôte) : MCP_SERVER_URL=http://localhost:8765
+    environment:
+      MONGO_URI: ${MONGO_BI_URI:-}
+    depends_on:
+      - mongodb
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop:
+      - ALL
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
   jupyter:
-    # Image construite depuis quay.io/jupyter/base-notebook + pandas, pymongo, matplotlib.
+    # Image : infra/jupyter (base-notebook + pandas, pymongo, matplotlib ; notebooks du dépôt copiés
+    # dans le volume au démarrage). Refuse de démarrer sans JUPYTER_TOKEN solide.
     build: ./infra/jupyter
     image: sbe-jupyter:local
     container_name: smart-building-jupyter
     restart: unless-stopped
     environment:
-      JUPYTER_TOKEN: ${JUPYTER_TOKEN:?JUPYTER_TOKEN manque dans .env}
-      # Dans le réseau Docker, Mongo s'appelle "mongodb" (pas localhost). Compte en lecture seule conseillé :
-      # mongodb://bi_reader:MOT_DE_PASSE@mongodb:27017/smartbuilding?authSource=admin
-      MONGO_URI: ${MONGO_BI_URI:?MONGO_BI_URI manque dans .env}
+      JUPYTER_TOKEN: ${JUPYTER_TOKEN:-}
+      # Dans le réseau Docker, Mongo s'appelle "mongodb" (pas localhost). Compte en lecture seule
+      # (deploy/server/create-bi-user.sh) : mongodb://bi_reader:MOT_DE_PASSE@mongodb:27017/smartbuilding?authSource=admin
+      MONGO_URI: ${MONGO_BI_URI:-}
     volumes:
       - jupyter_data:/home/jovyan/work
     # Publié sur la boucle locale seulement ; accès jury via `sudo tailscale serve --bg 8888`.
@@ -136,11 +171,8 @@ services:
       - mongodb
     mem_limit: 1g
     healthcheck:
-      test:
-        - CMD
-        - python
-        - -c
-        - "import socket; s=socket.create_connection(('127.0.0.1',8888),3); s.close()"
+      # /api répond sans jeton (version du serveur) : vérifie que Jupyter sert, pas seulement le port.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8888/api', timeout=5)"]
       interval: 30s
       timeout: 10s
       retries: 3
