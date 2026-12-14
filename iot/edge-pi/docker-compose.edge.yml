@@ -1,0 +1,50 @@
+# Raspberry Pi « sbe-ml-edge » (Démo Multi-Edge, Inès) : score de risque ML calculé EN BORDURE.
+#
+# Le Pi écoute les mesures GAS, SMOKE et TEMPERATURE des 3 étages (pi-etage-1/2/3, ou le simulateur
+# qui joue leurs scénarios) sur le broker HiveMQ du serveur (MQTT TLS 8883, compte sbe-ml), calcule le
+# score de risque avec le modèle RandomForest monotone et le renvoie sur smartbuilding/{bâtiment}/{salle}/RISK
+# avec edgeId « sbe-ml-edge ». Même image que le service sbe-ml du serveur (iot/mlops/Dockerfile) :
+# même scikit-learn à l'entraînement et en service.
+#
+#     cd ~/smart-building-emergency/iot/edge-pi
+#     bash install.sh                     # première fois (construit, entraîne, démarre)
+#     docker compose -f docker-compose.edge.yml --env-file .env.edge logs -f
+#
+# Redémarre seul après une coupure de courant (restart: unless-stopped, Docker activé au démarrage).
+name: sbe-edge
+
+services:
+  sbe-ml-edge:
+    build: ../mlops
+    image: sbe-ml:local
+    container_name: sbe-ml-edge
+    restart: unless-stopped
+    user: "${SBE_UID:-1000}:${SBE_GID:-1000}"
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    environment:
+      MQTT_ML_PASSWORD: ${MQTT_ML_PASSWORD:?MQTT_ML_PASSWORD manque dans .env.edge}
+      SBE_ML_EDGE_ID: ${SBE_ML_EDGE_ID:-sbe-ml-edge}
+    volumes:
+      - ../mlops/models:/app/models
+      - ../mlops/data:/app/data:ro
+      - ${SBE_CA_FILE:-../../infra/mqtt/certs-serveur/ca.pem}:/app/ca.pem:ro
+    command: ["python", "infer.py", "--tls", "--host", "${MQTT_HOST:-mqtt.sbe-team.me}",
+              "--port", "${MQTT_PORT:-8883}", "--cafile", "/app/ca.pem",
+              "--health-file", "/tmp/sbe-ml-health", "--exit-if-disconnected", "120"]
+    healthcheck:
+      test: ["CMD", "python", "healthcheck.py", "/tmp/sbe-ml-health", "60"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    # Raspberry Pi 4 (2 à 8 Go) : le modèle tient en moins de 200 Mo.
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"

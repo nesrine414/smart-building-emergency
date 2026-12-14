@@ -139,10 +139,13 @@ def room_sensor_id(room_id):
     return "ml-" + (room_id[5:] if room_id.startswith("room-") else room_id)
 
 
-def risk_message(room_id, risk, now_ms):
-    """Message du contrat 6."""
-    return {"sensorId": room_sensor_id(room_id), "type": "RISK", "value": round(risk, 3),
-            "unit": "score", "timestamp": now_ms}
+def risk_message(room_id, risk, now_ms, edge_id=None):
+    """Message du contrat 6 (edgeId facultatif : qui a calculé le score, ex. sbe-ml-edge sur le Raspberry Pi)."""
+    message = {"sensorId": room_sensor_id(room_id), "type": "RISK", "value": round(risk, 3),
+               "unit": "score", "timestamp": now_ms}
+    if edge_id:
+        message = {"edgeId": edge_id, **message}
+    return message
 
 
 def parse_reading(topic, payload):
@@ -211,10 +214,11 @@ class InferenceService:
                 return None          # salle qui vient d'apparaître : on attend ses autres capteurs
             room.last_published = now
         risk, missing = self.model.risk(values)
-        message = risk_message(room_id, risk, int(now * 1000))
+        message = risk_message(room_id, risk, int(now * 1000), getattr(self.args, "edge_id", None))
         inputs = ", ".join(f"{k} {v:.1f}" for k, v in sorted(values.items()))
         note = f" (manquant : {', '.join(missing)})" if missing else ""
-        print(f"{building}/{room_id}  RISK {message['value']:.2f}  [{inputs}]{note}")
+        source = f" ({message['edgeId']})" if "edgeId" in message else ""
+        print(f"{building}/{room_id}  RISK {message['value']:.2f}{source}  [{inputs}]{note}", flush=True)
         return f"smartbuilding/{building}/{room_id}/RISK", message
 
     # --- callbacks paho ---
@@ -312,6 +316,9 @@ def parse_args(argv=None):
     parser.add_argument("--freshness", type=float, default=30.0, help="âge maximum d'une mesure utilisée (s)")
     parser.add_argument("--smoothing", type=int, default=3, help="médiane des N dernières mesures (défaut : 3)")
     parser.add_argument("--dry-run", action="store_true", help="calcule et affiche sans publier")
+    parser.add_argument("--edge-id", default=os.environ.get("SBE_ML_EDGE_ID") or None,
+                        help="edgeId ajouté aux scores publiés (ex. sbe-ml-edge sur le Raspberry Pi, "
+                             "sbe-ml-cloud sur AWS ; défaut : variable SBE_ML_EDGE_ID, sinon aucun)")
     parser.add_argument("--health-file", default=None,
                         help="fichier où écrire l'heure toutes les 10 s tant que le broker est connecté "
                              "(lu par healthcheck.py dans le conteneur Docker)")
