@@ -103,3 +103,13 @@ def test_score_du_raspberry_pi_porte_son_edge_id():
     assert message == {"edgeId": "sbe-ml-edge", "sensorId": "ml-201", "type": "RISK", "value": 0.5,
                        "unit": "score", "timestamp": 1}
     assert infer.parse_args(["--edge-id", "sbe-ml-edge"]).edge_id == "sbe-ml-edge"
+
+
+def test_identifiant_mqtt_unique_meme_dans_un_conteneur():
+    """Le 14/12, le serveur et le Pi publiaient tous deux sous « sbe-ml-infer-1 » (pid 1 en Docker) :
+    HiveMQ les déconnectait l'un après l'autre en boucle."""
+    a, b = infer.client_id("sbe-ml-cloud"), infer.client_id("sbe-ml-cloud")
+    assert a != b
+    assert a.startswith("sbe-ml-infer-sbe-ml-cloud-")
+    assert infer.client_id("sbe-ml-edge").startswith("sbe-ml-infer-sbe-ml-edge-")
+    assert infer.client_id(None).startswith("sbe-ml-infer-") and len(infer.client_id("x" * 100)) <= 64
