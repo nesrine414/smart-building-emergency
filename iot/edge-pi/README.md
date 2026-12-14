@@ -61,6 +61,8 @@ Depuis le PC : `python iot/simulator/check_floors.py --mqtt ... --username sbe-b
 | `Impossible de joindre mqtt.sbe-team.me:8883` | réseau de la salle qui bloque 8883 : partage de connexion du téléphone, ou plan B |
 | Aucun score publié | aucune mesure reçue : lancer le simulateur ; un score n'est publié qu'avec GAS ou SMOKE frais (< 30 s) |
 | `unhealthy` | `docker logs sbe-ml-edge` ; le conteneur se relance seul après 120 s sans broker |
+| `Fichier introuvable : /app/models/model-vN.joblib` (redémarrage en boucle) | ancienne version d'`install.sh` : `git pull` puis `bash install.sh` (entraîne dans `iot/edge-pi/models/`) |
+| `ssh pi` : `Could not resolve hostname` | le nom du Pi ne se résout pas sur ce réseau : PowerShell `Get-NetNeighbor -AddressFamily IPv4 \| Where-Object LinkLayerAddress -like 'E4-5F-01*'`, puis mettre l'IP dans `~/.ssh/config` (`HostName`) |
 
 Plan B si le Pi ne répond pas : le service `sbe-ml` du serveur publie déjà le score de chaque salle
 (`sbe-ml-cloud`) ; la démo continue sans le Pi (voir `docs/demo/DEMO-MULTI-EDGE.md`).

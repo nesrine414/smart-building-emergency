@@ -51,6 +51,8 @@ au bout de 10 s sans commande, l'Edge applique lui-même le plan d'urgence (« r
       (`deploy\fetch-ca.ps1`), `pip install -r iot/simulator/requirements.txt`.
 - [ ] Pi `sbe-ml-edge` alimenté, sur le même Wi-Fi/partage de connexion que le PC ; `ssh` OK ;
       `bash ~/smart-building-emergency/iot/edge-pi/check.sh` → `running`, `healthy`, `unless-stopped`.
+      Si `ssh pi` ne trouve pas le Pi : son adresse IP change avec le réseau (voir `iot/edge-pi/README.md`, Dépannage).
+- [ ] Serveur : `df -h /` → au moins 1,5 Go libres (disque de 28 Go presque plein, voir `AGENTS.md`).
 - [ ] Pi : heure correcte (`timedatectl` : NTP synchronisé), sinon les mesures arrivent « dans le passé ».
 - [ ] Réseau : `Test-NetConnection mqtt.sbe-team.me -Port 8883` → `TcpTestSucceeded : True` (sur le Pi : `nc -vz mqtt.sbe-team.me 8883`).
 - [ ] Essai de 30 s : `demo\multi-edge.cmd` puis `check_floors.py --mqtt` → `OK`.

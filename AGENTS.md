@@ -130,12 +130,19 @@ From `.github/workflows/deploy.yml` (mirrored in `deploy/CI-CD.md`):
   to run if `git status` is dirty there (`core.fileMode false` is set: chmod alone no longer counts).
 - A push to main that touches `docker-compose*.yml` or `iot/mlops/` runs `compose up -d --build` on the server
   (all non-profile services). `infra/mqtt` changes are NOT applied: run `gen_credentials.py` by hand (HiveMQ reloads in 60 s).
-- **Disk is 28 GB with ~2-4 GB free.** Never add a big image to the default services: Ollama (8-9 GB) is behind
-  the `ollama` profile until the EBS volume is enlarged; MCP server is behind the `mcp` profile.
+- **Disk is 28 GB and nearly full** (100 % on 2026-12-14 evening, 1.8 GB free after removing an old rotated
+  `/var/log/syslog.1`). Never add a big image to the default services: the Docker Ollama (8-9 GB) stays behind the
+  `ollama` profile until the EBS volume is enlarged (AWS console: Nesrine only); MCP server is behind the `mcp` profile.
+  WildFly's stdout is duplicated into syslog, so syslog grows fast during deploy trouble. Check `df -h /` first.
+- Every push to `main` deploys (no paths filter): with a dirty server checkout the deploy job fails. Push docs to a
+  branch while the server checkout is dirty.
 - `iot/mlops/models/registry.json` is tracked (current = v2) but `.joblib` files are not: `model-v2.joblib` exists
   only on the server. Do not retrain there (it rewrites registry.json → dirty checkout → deploys refused).
 - Rollback restores WARs/PWAs first, then Docker; `put_war` verifies the copy (a full disk once produced an empty iam.war).
 - Post-deploy checks: `bash deploy/server/check-reboot.sh`, `python infra/mqtt/check_mqtt_security.py --host localhost`.
+- **One unresolved incident per room and type** (`IncidentDetectionService.applyDetection`): while one is OPEN or
+  ACKNOWLEDGED, a new detection of the same type sends NO actuator command (only the Edge's 10 s local reflex reacts).
+  Resolve rehearsal incidents in the Back Office before a demo. WildFly log: `/opt/wildfly/standalone/log/server.log` (UTC).
 
 ---
 
@@ -179,10 +186,17 @@ From `.github/workflows/deploy.yml` (mirrored in `deploy/CI-CD.md`):
 - **Model versioning**: `models/model-vN.joblib`, `metrics-vN.json`, `registry.json` (tracks `current`). Never commit `.joblib`; regenerate via `train.py` (fixed `random_state=42`).
 - **Inference service** (`infer.py`) runs in Docker (`sbe-ml` container) with healthcheck writing timestamp to `/tmp/sbe-ml-health`.
 - `edgeId` on RISK messages: `sbe-ml-cloud` (server) or `sbe-ml-edge` (Raspberry Pi, `iot/edge-pi/`: install.sh, check.sh).
+  The Pi keeps its own model in `iot/edge-pi/models/` (git-ignored, trained on the Pi by install.sh when the `.joblib`
+  is missing); never point it at `iot/mlops/models/` (tracked registry.json names a v2 that a fresh clone lacks).
+- Raspberry Pi: `ssh pi` (user `ines`). Its hostname `Raspberry4` may not resolve on the LAN: find it with
+  `Get-NetNeighbor -AddressFamily IPv4 | Where-Object LinkLayerAddress -like 'E4-5F-01*'` and put the IP in `~/.ssh/config`.
 
 ### LLM / Ollama (iot/llm/)
 - **Model must support `tools` capability** (checked via `/api/show`). Recommended: `qwen2.5:7b` (16 GB RAM) or `llama3.2:3b` (8 GB).
-- **Production**: Ollama is NOT running yet (compose profile `ollama`, disk too small). See `deploy/DOCKER-PROD.md`.
+- **Production**: the Docker Ollama (compose profile `ollama`) is NOT used (disk too small). On 2026-12-14 a teammate
+  installed Ollama **natively** on the server (systemd `ollama`, 127.0.0.1:11434, models `llama3.2:1b`, `qwen2.5:1.5b`);
+  work in progress, not documented in `deploy/DOCKER-PROD.md` yet. Its CUDA libs (`/usr/local/lib/ollama/cuda_v12|13`,
+  2.5 GB) are useless on this GPU-less VM.
 - **First call is slow** (model load). `check_ollama.py` measures cold/warm latency and suggests agent timeout (3× max latency, min 30s).
 - **Three tools** exposed to agent: `getRecentReadings`, `getRoomEvacuationExit`, `getRiskScore`.
 
