@@ -237,8 +237,10 @@ The platform implements **OAuth 2.0 Authorization Code Flow with PKCE (`S256`)**
 ## 🔌 IoT Integration & Edge
 
 - **Broker**: HiveMQ running in Docker, exposed exclusively over **TLS 8883** (`mqtt.sbe-team.me:8883`).
-- **Authentication & Isolation**: HiveMQ File RBAC isolates edge gateways (`pi-01`, etc.) from the backend (`sbe-backend`).
+- **Authentication & Isolation**: HiveMQ File RBAC gives each floor Edge its own account (`pi-etage-1/2/3`), limited to its own room (`building-1/101`, `201`, `301`), isolated from the backend (`sbe-backend`) and ML (`sbe-ml`) accounts.
 - **Edge Processing**: Raspberry Pi / Node-RED gateways pre-process sensor telemetry (`smartbuilding/#`) before forwarding to the broker.
+- **Edge ML (`sbe-ml-edge`)**: a Raspberry Pi receives the 3 floors' readings and publishes the ML risk score back to the broker (`iot/edge-pi/`).
+- **Simulator & actuators**: `iot/simulator/` plays the 3 Edge clients, runs scenario files dropped in a watched folder, and drives the relay (siren, ventilation) and servo (gas valve, emergency exit) actuators, with a live dashboard on `http://localhost:8090`. Demo runbooks: `docs/demo/`.
 
 ---
 
@@ -270,6 +272,26 @@ Automated builds and deployments are managed by GitHub Actions (`.github/workflo
 ---
 
 ## 🧪 Testing
+
+### Automated tests (workflow « Tests », `.github/workflows/tests.yml`)
+
+Test files live on the **`tests`** branch only (supervisor's rule); the workflow takes the code of
+`main`, lays the `tests` branch on top, then runs Maven and pytest. To run the same thing locally:
+
+```bash
+# Java (JUnit 5), from the repository root
+mvn -B -ntp -f middleware/pom.xml verify
+
+# Python (pytest), with the tests of the "tests" branch laid on the code
+git worktree add ../sbe-tests tests            # once
+cp -r ../sbe-tests/{infra,iot,deploy} .        # or: git checkout tests -- infra/mqtt/tests iot/*/tests deploy/tests (then git reset)
+python -m pip install -r iot/mlops/requirements-docker.txt "pytest==9.2.0"
+python -m pytest -q infra/mqtt/tests iot/mlops/tests iot/llm/tests iot/simulator/tests deploy/tests
+```
+
+`deploy/tests` (deploy-app.sh, rollback) only runs on Linux (bash, git, curl, flock); it is skipped on Windows.
+
+### Production checks
 
 ```powershell
 # OIDC Discovery & JWKS

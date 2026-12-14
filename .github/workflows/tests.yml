@@ -74,7 +74,7 @@ jobs:
       - name: pytest
         run: |
           dirs=()
-          for d in infra/mqtt/tests iot/mlops/tests iot/llm/tests deploy/tests; do
+          for d in infra/mqtt/tests iot/mlops/tests iot/llm/tests iot/simulator/tests deploy/tests; do
             if [[ -d "$d" ]]; then dirs+=("$d"); else echo "::warning::$d absent de la branche tests"; fi
           done
           if [[ ${#dirs[@]} -eq 0 ]]; then echo "::error::aucun dossier de tests Python sur la branche tests"; exit 1; fi

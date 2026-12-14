@@ -148,10 +148,11 @@ WILDFLY_HOME=/opt/wildfly
 
 ```bash
 git switch -c demo/war-casse
-cp deploy/ci/war-casse/jboss-deployment-structure.xml api/src/main/webapp/WEB-INF/
+cp deploy/ci/war-casse/jboss-deployment-structure.xml middleware/api/src/main/webapp/WEB-INF/
 git commit -am "test(ci): WAR volontairement cassé" && git push -u origin demo/war-casse
 # pull request -> tests verts -> fusion : le job deploy passe au rouge, le site reste sur l'ancienne version
-git switch main && git pull && git revert --no-edit HEAD && git push   # (par une pull request si main est protégée)
+git switch main && git pull && git revert --no-edit -m 1 HEAD && git push   # HEAD = fusion de la PR (par une PR si main est protégée)
+# Pas-à-pas chronométré, captures et plan : docs/demo/DEMO-ROLLBACK.md
 ```
 
 ## 6. Sécurité
