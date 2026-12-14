@@ -16,9 +16,10 @@ PASSWORDS = {"sbe-backend": "backend-secret-1", "sbe-device": "device-secret-22"
 
 READINGS = ("GAS", "SMOKE", "TEMPERATURE", "HUMIDITY", "MOTION")
 # Contrat 5 complété (Multi-Edge) : un compte par Raspberry Pi, limité à UNE salle d'UN bâtiment.
-EDGES = {"pi-etage-1": ("edge_etage_1", "bld-01", "room-101"),
-         "pi-etage-2": ("edge_etage_2", "bld-01", "room-201"),
-         "pi-etage-3": ("edge_etage_3", "bld-01", "room-301")}
+# Identifiants harmonisés (Nesrine, 2026-12-10) : building-1 et salles 101, 201, 301 (plus de bld-01/room-*).
+EDGES = {"pi-etage-1": ("edge_etage_1", "building-1", "101"),
+         "pi-etage-2": ("edge_etage_2", "building-1", "201"),
+         "pi-etage-3": ("edge_etage_3", "building-1", "301")}
 
 
 def _roles(root):
@@ -96,14 +97,31 @@ def test_portee_sbe_device_facultative():
     default = _roles(ET.fromstring(G.build_credentials_xml(PASSWORDS, iterations=1000).encode("utf-8")))
     assert ("PUBLISH", "smartbuilding/+/+/actuator") in default["device"]
     # Avec portée : uniquement les salles listées, sans joker.
-    scope = G.parse_device_scope("bld-01/room-101, bld-01/room-102")
+    scope = G.parse_device_scope("building-1/101, building-1/201")
     limited = _roles(ET.fromstring(G.build_credentials_xml(PASSWORDS, iterations=1000, device_scope=scope)
                                    .encode("utf-8")))
-    assert limited["device"] == _room_permissions("bld-01", "room-101") | _room_permissions("bld-01", "room-102")
+    assert limited["device"] == _room_permissions("building-1", "101") | _room_permissions("building-1", "201")
     assert G.parse_device_scope("") == []
-    for invalid in ("bld-01/+", "bld-01/#", "+/room-101", "bld-01", "bld-01/room-101/GAS", "a b/room-1"):
+    for invalid in ("building-1/+", "building-1/#", "+/101", "building-1", "building-1/101/GAS", "a b/101"):
         with pytest.raises(ValueError):
             G.parse_device_scope(invalid)
+
+
+def test_comptes_edge_identiques_au_registre_du_backend():
+    # Même table que EdgeRegistry.LOCATIONS_BY_EDGE (middleware/api) : edgeId -> bâtiment/salle.
+    assert {name: f"{building}/{room}" for name, (_, _, room, building) in G.EDGE_ACCOUNTS.items()} == {
+        "pi-etage-1": "building-1/101", "pi-etage-2": "building-1/201", "pi-etage-3": "building-1/301"}
+
+
+def test_scope_invalide_dans_env_refuse(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text("".join(f"{v}={c * 16}\n" for v, c in (
+        ("MQTT_BACKEND_PASSWORD", "b"), ("MQTT_DEVICE_PASSWORD", "d"), ("MQTT_ML_PASSWORD", "m"),
+        ("MQTT_PI_ETAGE_1_PASSWORD", "1"), ("MQTT_PI_ETAGE_2_PASSWORD", "2"), ("MQTT_PI_ETAGE_3_PASSWORD", "3")))
+        + "MQTT_DEVICE_SCOPE=building-1/#\n", encoding="utf-8")
+    out = tmp_path / "c.xml"
+    assert G.main(["--env-file", str(env), "--output", str(out), "--iterations", "10000"]) == 1
+    assert not out.exists()
 
 
 def test_mots_de_passe_refuses_si_vides_courts_ou_identiques(monkeypatch):

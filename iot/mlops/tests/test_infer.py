@@ -35,17 +35,17 @@ def reading(value):
 
 
 def test_message_conforme_au_contrat_6():
-    message = infer.risk_message("room-101", 0.87349, 1762940000000)
+    message = infer.risk_message("101", 0.87349, 1762940000000)
     assert message == {"sensorId": "ml-101", "type": "RISK", "value": 0.873, "unit": "score",
                        "timestamp": 1762940000000}
 
 
 def test_seules_les_mesures_utiles_sont_lues():
-    assert infer.parse_reading("smartbuilding/bld-01/room-101/GAS", reading(400)) == ("bld-01", "room-101", "GAS", 400.0)
-    for topic in ("smartbuilding/bld-01/room-101/cmd", "smartbuilding/bld-01/room-101/RISK",
-                  "smartbuilding/bld-01/room-101/HUMIDITY", "autre/bld-01/room-101/GAS"):
+    assert infer.parse_reading("smartbuilding/building-1/101/GAS", reading(400)) == ("building-1", "101", "GAS", 400.0)
+    for topic in ("smartbuilding/building-1/101/cmd", "smartbuilding/building-1/101/RISK",
+                  "smartbuilding/building-1/101/HUMIDITY", "autre/building-1/101/GAS"):
         assert infer.parse_reading(topic, reading(1)) is None
-    assert infer.parse_reading("smartbuilding/bld-01/room-101/GAS", "pas du json") is None
+    assert infer.parse_reading("smartbuilding/building-1/101/GAS", "pas du json") is None
 
 
 def test_mesure_trop_ancienne_ignoree():
@@ -65,10 +65,10 @@ def test_mediane_des_dernieres_valeurs():
 def test_publication_limitee_par_salle(model):
     clock = FakeClock()
     svc = service(model, clock)
-    topic = "smartbuilding/bld-01/room-101/"
+    topic = "smartbuilding/building-1/101/"
     for sensor, value in (("GAS", 300), ("SMOKE", 20), ("TEMPERATURE", 22)):
         result = svc.handle(topic + sensor, reading(value))
-    assert result is not None and result[0] == "smartbuilding/bld-01/room-101/RISK"
+    assert result is not None and result[0] == "smartbuilding/building-1/101/RISK"
     clock.now += 1
     assert svc.handle(topic + "GAS", reading(300)) is None        # moins de 5 s après le précédent
     clock.now += 5
@@ -95,3 +95,11 @@ def test_le_risque_monte_avec_le_danger(model):
     normal, _ = model.risk({"GAS": 300, "SMOKE": 25, "TEMPERATURE": 23})
     leak, _ = model.risk({"GAS": 2000, "SMOKE": 25, "TEMPERATURE": 23})
     assert 0.0 <= normal < leak <= 1.0
+
+
+def test_score_du_raspberry_pi_porte_son_edge_id():
+    # Démo Multi-Edge : le Pi « sbe-ml-edge » et le serveur « sbe-ml-cloud » publient chacun leur score.
+    message = infer.risk_message("201", 0.5, 1, edge_id="sbe-ml-edge")
+    assert message == {"edgeId": "sbe-ml-edge", "sensorId": "ml-201", "type": "RISK", "value": 0.5,
+                       "unit": "score", "timestamp": 1}
+    assert infer.parse_args(["--edge-id", "sbe-ml-edge"]).edge_id == "sbe-ml-edge"
