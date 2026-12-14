@@ -41,7 +41,11 @@ python3 infra/mqtt/gen_credentials.py                   # credentials.xml : 3 co
 bash deploy/compose.sh up -d --build                    # construit sbe-ml et jupyter, démarre tout
 bash deploy/server/create-bi-user.sh                    # compte MongoDB lecture seule + MONGO_BI_URI dans .env
 bash deploy/compose.sh up -d jupyter                    # relit MONGO_BI_URI
-docker exec smart-building-ollama ollama pull llama3.2:3b   # modèle gardé dans le volume ollama_data
+# Ollama (profil « ollama ») : seulement après agrandissement du disque EBS à 40 Go ou plus
+# (image 8-9 Go + modèle 2 Go ; la VM n'a que 28 Go). Console AWS > EC2 > Volumes > Modify, puis :
+#   sudo growpart /dev/nvme0n1 1 && sudo resize2fs /dev/root
+#   echo COMPOSE_PROFILES=ollama >> /opt/sbe/.env && bash deploy/compose.sh up -d ollama
+#   docker exec smart-building-ollama ollama pull llama3.2:3b   # modèle gardé dans le volume ollama_data
 sudo tailscale serve --bg 8888                          # JupyterLab sur le tailnet uniquement
 ```
 

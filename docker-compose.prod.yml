@@ -101,7 +101,11 @@ services:
       start_period: 60s
     mem_limit: 768m
 
+  # Profil « ollama » : l'image (≈ 3,5 Go compressés, 8-9 Go installés) et llama3.2:3b (2 Go) ne tiennent
+  # pas sur le disque de 28 Go de la VM. Agrandir le volume EBS (≥ 40 Go), puis COMPOSE_PROFILES=ollama
+  # dans /opt/sbe/.env et bash deploy/compose.sh up -d ollama (voir deploy/DOCKER-PROD.md).
   ollama:
+    profiles: ["ollama"]
     image: ollama/ollama:latest
     container_name: smart-building-ollama
     restart: unless-stopped

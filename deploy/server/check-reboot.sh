@@ -65,7 +65,11 @@ c=$(code "https://iam.${DOMAIN}/iam/api/oauth2/jwks"); [[ "$c" == 200 ]] && ok "
 c=$(code "https://www.${DOMAIN}/"); [[ "$c" == 200 ]] && ok "www.${DOMAIN} : 200" || bad "www : HTTP $c"
 
 echo "== Services internes (boucle locale)"
-curl -s -m 5 http://127.0.0.1:11434/api/tags >/dev/null && ok "Ollama 127.0.0.1:11434 répond" || bad "Ollama ne répond pas"
+if docker ps -a --format "{{.Names}}" | grep -qx smart-building-ollama; then
+  curl -s -m 5 http://127.0.0.1:11434/api/tags >/dev/null && ok "Ollama 127.0.0.1:11434 répond" || bad "Ollama ne répond pas"
+else
+  echo "  [--]    Ollama non installé (profil « ollama », disque à agrandir)"
+fi
 curl -s -m 5 http://127.0.0.1:8888/api >/dev/null && ok "JupyterLab 127.0.0.1:8888 répond" || bad "JupyterLab ne répond pas"
 timeout 5 bash -c 'exec 3<>/dev/tcp/127.0.0.1/8883' 2>/dev/null && ok "HiveMQ 8883 en écoute" || bad "HiveMQ 8883 fermé"
 
