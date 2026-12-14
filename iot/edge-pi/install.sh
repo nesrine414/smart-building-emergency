@@ -32,12 +32,20 @@ echo "1/4 Image sbe-ml ($(uname -m))"
 dc build sbe-ml-edge
 
 echo "2/4 Modèle"
-mkdir -p ../mlops/models
-if [[ "$RETRAIN" == 1 || ! -f ../mlops/models/registry.json ]]; then
+# Dossier ./models propre au Pi (ignoré par Git) : iot/mlops/models/registry.json est suivi et désigne
+# une version dont le .joblib n'existe pas dans un clone neuf ; entraîner là salirait le dépôt du Pi.
+mkdir -p models
+current_model() {
+  [[ -f models/registry.json ]] || return 1
+  local v; v="$(sed -n 's/^ *"current": *\([0-9][0-9]*\).*/\1/p' models/registry.json | head -1)"
+  [[ -n "$v" && -s "models/model-v$v.joblib" ]]
+}
+if [[ "$RETRAIN" == 1 ]] || ! current_model; then
   [[ -f ../mlops/data/smoke_detection_iot.csv ]] || die "dataset absent : iot/mlops/data/smoke_detection_iot.csv"
   dc run --rm --no-deps sbe-ml-edge python train.py --notes "entraîné sur le Raspberry Pi sbe-ml-edge"
+  current_model || die "entraînement terminé sans version promue dans models/registry.json"
 else
-  echo "  modèle déjà présent (registry.json) : --retrain pour réentraîner"
+  echo "  modèle déjà présent (iot/edge-pi/models) : --retrain pour réentraîner"
 fi
 
 echo "3/4 Connexion au broker ${MQTT_HOST}:${MQTT_PORT:-8883} (TLS)"

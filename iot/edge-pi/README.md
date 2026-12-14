@@ -38,8 +38,8 @@ cp env.edge.example .env.edge && nano .env.edge   # MQTT_ML_PASSWORD (valeur du 
 bash install.sh                                   # construit l'image, entraîne le modèle, démarre
 ```
 
-`install.sh` vérifie Docker, `.env.edge`, la CA et la connexion TLS au broker, entraîne le modèle s'il
-n'existe pas encore (`--retrain` pour forcer), puis démarre le conteneur `sbe-ml-edge`
+`install.sh` vérifie Docker, `.env.edge`, la CA et la connexion TLS au broker, entraîne le modèle dans
+`iot/edge-pi/models/` (propre au Pi, ignoré par Git) si son `.joblib` manque (`--retrain` pour forcer), puis démarre le conteneur `sbe-ml-edge`
 (`restart: unless-stopped` : il revient seul après une coupure de courant).
 
 ## Vérifier

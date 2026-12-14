@@ -24,6 +24,7 @@ venv/
 # ---------- MLOps : données et modèles régénérables ----------
 iot/mlops/data/*.csv
 iot/mlops/models/*.joblib
+iot/edge-pi/models/
 iot/llm/reports/
 
 # ---------- Démo Multi-Edge ----------

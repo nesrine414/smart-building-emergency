@@ -29,7 +29,8 @@ services:
       MQTT_ML_PASSWORD: ${MQTT_ML_PASSWORD:?MQTT_ML_PASSWORD manque dans .env.edge}
       SBE_ML_EDGE_ID: ${SBE_ML_EDGE_ID:-sbe-ml-edge}
     volumes:
-      - ../mlops/models:/app/models
+      # Modèles propres au Pi (ignorés par Git) : ne touche pas au registry.json suivi de iot/mlops/models.
+      - ./models:/app/models
       - ../mlops/data:/app/data:ro
       - ${SBE_CA_FILE:-../../infra/mqtt/certs-serveur/ca.pem}:/app/ca.pem:ro
     command: ["python", "infer.py", "--tls", "--host", "${MQTT_HOST:-mqtt.sbe-team.me}",
