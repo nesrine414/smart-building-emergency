@@ -588,6 +588,12 @@ class Simulation:
     def reset_actuators(self, origin):
         """Remet tous les actionneurs au repos ; renvoie [(salle, confirmation)]."""
         confirmations = []
+        with self.lock:
+            # Un retour au repos voulu vaut un ordre pour l'alerte en cours : sans cela, le réflexe local
+            # rallumait aussitôt sirène et porte (mesures encore hautes), et plus rien ne les éteignait.
+            now = self.clock()
+            for room in self.order:
+                self.rooms[room].last_command_at = now
         for room in self.order:
             for actuator, rest in REST_STATE.items():
                 if self.rooms[room].actuators[actuator]["state"] != rest:
