@@ -488,11 +488,16 @@ put_war() {
   local src="$1" name
   name="$(basename "$src")"
   touch "$REL/state/stamp-$name"
+  # Chaîné avec && : appelé dans un « if », set -e ne joue pas. Sans cela, un cp raté (disque plein)
+  # remplaçait le WAR en ligne par un fichier tronqué (iam.war vide le 14/12).
+  local tmp="${DEPLOYMENTS_DIR}/${name}.uploading"
   rm -f "${DEPLOYMENTS_DIR}/${name}.failed" "${DEPLOYMENTS_DIR}/${name}.skipdeploy" "${DEPLOYMENTS_DIR}/${name}.undeployed"
-  cp "$src" "${DEPLOYMENTS_DIR}/${name}.uploading"
-  chmod 0644 "${DEPLOYMENTS_DIR}/${name}.uploading"
-  mv -f "${DEPLOYMENTS_DIR}/${name}.uploading" "${DEPLOYMENTS_DIR}/${name}"
-  touch "${DEPLOYMENTS_DIR}/${name}.dodeploy"
+  if ! { cp "$src" "$tmp" && cmp -s "$src" "$tmp" && chmod 0644 "$tmp"; }; then
+    rm -f "$tmp"
+    log "  ÉCHEC copie de $name (disque plein ?) : le WAR en place n'est pas touché"
+    return 1
+  fi
+  mv -f "$tmp" "${DEPLOYMENTS_DIR}/${name}" && touch "${DEPLOYMENTS_DIR}/${name}.dodeploy"
 }
 
 wait_war() {
@@ -673,9 +678,6 @@ rollback() {
   if [[ -f "$REL/state/git-moved" ]]; then
     old="$(cat "$REL/before/git-head")"
     git -C "$REPO_DIR" reset --hard --quiet "$old" && log "  dépôt revenu à ${old:0:7}" || ok=0
-    if [[ -f "$REL/state/compose" ]]; then
-      compose up -d --build && log "  services Docker reconstruits" || ok=0
-    fi
   fi
   for f in "${FRONTS[@]}"; do
     [[ -f "$REL/state/front-$f" ]] || continue
@@ -700,6 +702,11 @@ rollback() {
       remove_war "$name" && log "  $name retiré" || ok=0
     fi
   done
+  # Services Docker en dernier : un téléchargement d'image long (ou un disque plein) ne doit pas
+  # retarder le retour des sites et des WAR.
+  if [[ -f "$REL/state/git-moved" && -f "$REL/state/compose" ]]; then
+    compose up -d --build && log "  services Docker reconstruits" || ok=0
+  fi
   if ((ok)) && ((${#SMOKE[@]} > 0)); then
     log "Contrôles après le retour"
     smoke_all || { ok=0; log "  la version précédente ne répond pas non plus (problème hors de cette version ?)"; }

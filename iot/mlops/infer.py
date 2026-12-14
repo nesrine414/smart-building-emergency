@@ -27,10 +27,12 @@ au healthcheck Docker de savoir que le script tourne ET reste connecté au broke
 import argparse
 import json
 import os
+import socket
 import ssl
 import statistics
 import threading
 import time
+import uuid
 from collections import defaultdict, deque
 from pathlib import Path
 
@@ -137,6 +139,13 @@ class RoomState:
 def room_sensor_id(room_id):
     """room-101 -> ml-101 (même numérotation que gas-101, temp-101...)."""
     return "ml-" + (room_id[5:] if room_id.startswith("room-") else room_id)
+
+
+def client_id(edge_id=None):
+    """Identifiant MQTT unique : deux instances (serveur et Raspberry Pi) ne doivent jamais se déconnecter
+    l'une l'autre. L'ancien « sbe-ml-infer-<pid> » valait sbe-ml-infer-1 dans tout conteneur Docker."""
+    name = edge_id or socket.gethostname() or "sbe-ml"
+    return f"sbe-ml-infer-{name}-{uuid.uuid4().hex[:8]}"[:64]
 
 
 def risk_message(room_id, risk, now_ms, edge_id=None):
@@ -247,7 +256,7 @@ class InferenceService:
     def run(self):
         args = self.args
         userdata = {"connected": threading.Event(), "connack": None}
-        client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"sbe-ml-infer-{os.getpid()}",
+        client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=client_id(getattr(args, "edge_id", None)),
                              userdata=userdata)
         client.on_connect = self.on_connect
         client.on_message = self.on_message
