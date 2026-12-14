@@ -219,6 +219,25 @@ def test_pas_de_reflexe_local_si_le_backend_a_commande():
     assert run(sim, 20, failsafe=False, clock=clock) == []
 
 
+def test_retour_au_repos_pendant_l_alerte_pas_defait_par_le_reflexe():
+    # Vu en démo : retour-normal.json remet la sirène et la porte au repos alors que les mesures sont
+    # encore au niveau incendie ; le réflexe local les rallumait au même cycle, pour toujours.
+    clock = Clock()
+    sim = make_sim(clock, failsafe_delay=10)
+    sim.set_scenario("201", "fire")
+    run(sim, 40, clock=clock)
+    assert sim.rooms["201"].actuators["SIREN"]["state"] == "ON"
+    sim.set_scenario("201", "normal")
+    sim.reset_actuators("scénario : retour au repos")
+    assert run(sim, 30, clock=clock) == []
+    assert sim.rooms["201"].alert is None
+    assert sim.rooms["201"].actuators["SIREN"]["state"] == "OFF"
+    assert sim.rooms["201"].actuators["EMERGENCY_EXIT"]["state"] == "CLOSE"
+    # Un nouvel incendie après le retour au repos déclenche de nouveau le réflexe local.
+    sim.set_scenario("201", "fire")
+    assert ("201", "SIREN", "ON") in run(sim, 40, clock=clock)
+
+
 def test_fuite_de_gaz_maitrisee_par_ventilation_et_vanne():
     clock = Clock()
     sim = make_sim(clock, failsafe_delay=4)
