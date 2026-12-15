@@ -60,12 +60,13 @@ public class AiService {
 
     public Map<String, Object> askQuestion(String question, String roomId, String userId, String role) {
         if (isRiskScoreQuestion(question)) {
-            String riskRoomId = resolveRiskRoomId(question, roomId);
+            String riskRoomId = resolveRoomId(question, roomId);
             return executeVerifiedRiskScoreAndRecord(question, riskRoomId, userId, role);
         }
 
-        if (roomId != null && !roomId.isBlank() && isSensorDataQuestion(question)) {
-            return executeVerifiedReadingsAndRecord(question, roomId, userId, role);
+        if (isSensorDataQuestion(question)) {
+            String readingsRoomId = resolveRoomId(question, roomId);
+            return executeVerifiedReadingsAndRecord(question, readingsRoomId, userId, role);
         }
 
         String prompt = question;
@@ -85,7 +86,7 @@ public class AiService {
                 && (text.contains("risque") || text.contains("risk"));
     }
 
-    static String resolveRiskRoomId(String question, String selectedRoomId) {
+    static String resolveRoomId(String question, String selectedRoomId) {
         if (selectedRoomId != null && !selectedRoomId.isBlank()) {
             return selectedRoomId.trim();
         }
@@ -235,6 +236,10 @@ public class AiService {
     }
 
     private String formatVerifiedReadings(String readings, String roomId) {
+        if (roomId == null || roomId.isBlank()) {
+            return "Identifiant de salle manquant. Indique la salle pour consulter ses mesures.";
+        }
+
         if (readings == null || readings.isBlank()) {
             return "Aucune mesure n'a ete retournee pour la salle " + roomId + ".";
         }
