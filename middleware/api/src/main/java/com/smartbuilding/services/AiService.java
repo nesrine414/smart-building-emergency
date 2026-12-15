@@ -19,13 +19,15 @@ import java.util.Locale;
 import java.time.Instant;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import java.util.Locale;
 @ApplicationScoped
 public class AiService {
 
     private static final Logger LOG = Logger.getLogger(AiService.class.getName());
+    private static final Pattern ROOM_REFERENCE_PATTERN = Pattern.compile(
+            "\\b(?:salle|room)\\s*-?\\s*(\\d+)\\b", Pattern.CASE_INSENSITIVE);
 
     @Inject
     private EmergencyAiAgent agent;
@@ -57,6 +59,11 @@ public class AiService {
     }
 
     public Map<String, Object> askQuestion(String question, String roomId, String userId, String role) {
+        if (isRiskScoreQuestion(question)) {
+            String riskRoomId = resolveRiskRoomId(question, roomId);
+            return executeVerifiedRiskScoreAndRecord(question, riskRoomId, userId, role);
+        }
+
         if (roomId != null && !roomId.isBlank() && isSensorDataQuestion(question)) {
             return executeVerifiedReadingsAndRecord(question, roomId, userId, role);
         }
@@ -66,6 +73,29 @@ public class AiService {
             prompt += " (Je me trouve actuellement dans la salle " + roomId + ").";
         }
         return executeAndRecord("ASK", prompt, question, userId, role);
+    }
+
+    static boolean isRiskScoreQuestion(String question) {
+        if (question == null) {
+            return false;
+        }
+
+        String text = question.toLowerCase(Locale.ROOT);
+        return text.contains("score")
+                && (text.contains("risque") || text.contains("risk"));
+    }
+
+    static String resolveRiskRoomId(String question, String selectedRoomId) {
+        if (selectedRoomId != null && !selectedRoomId.isBlank()) {
+            return selectedRoomId.trim();
+        }
+
+        if (question == null) {
+            return null;
+        }
+
+        Matcher matcher = ROOM_REFERENCE_PATTERN.matcher(question);
+        return matcher.find() ? matcher.group(1) : null;
     }
 
     private boolean isSensorDataQuestion(String question) {
@@ -101,6 +131,41 @@ public class AiService {
     private Map<String, Object> executeVerifiedReadingsAndRecord(
             String question, String roomId, String userId, String role) {
 
+        return executeVerifiedDataAndRecord(
+                question,
+                roomId,
+                userId,
+                role,
+                "java-verified-readings",
+                buildingTools::getRecentReadings,
+                readings -> formatVerifiedReadings(readings, roomId),
+                "Impossible de recuperer les mesures de la salle : ");
+    }
+
+    private Map<String, Object> executeVerifiedRiskScoreAndRecord(
+            String question, String roomId, String userId, String role) {
+
+        return executeVerifiedDataAndRecord(
+                question,
+                roomId,
+                userId,
+                role,
+                "java-verified-risk-score",
+                buildingTools::getRiskScore,
+                score -> formatVerifiedRiskScore(score, roomId),
+                "Impossible de recuperer le score de risque : ");
+    }
+
+    private Map<String, Object> executeVerifiedDataAndRecord(
+            String question,
+            String roomId,
+            String userId,
+            String role,
+            String modelName,
+            Function<String, String> dataReader,
+            Function<String, String> formatter,
+            String errorPrefix) {
+
         String interactionId = UUID.randomUUID().toString();
         long start = System.currentTimeMillis();
 
@@ -111,20 +176,19 @@ public class AiService {
         buildingTools.startTracking();
 
         try {
-            String readings = buildingTools.getRecentReadings(roomId);
+            String readings = dataReader.apply(roomId);
             toolsUsed = new ArrayList<>(buildingTools.getTrackedTools());
-            answer = formatVerifiedReadings(readings, roomId);
+            answer = formatter.apply(readings);
 
         } catch (Exception e) {
-            LOG.log(Level.WARNING, "Erreur lecture mesures verifiees", e);
-            errorMessage = "Impossible de recuperer les mesures de la salle : " + e.getMessage();
+            LOG.log(Level.WARNING, "Erreur lecture de donnees verifiees pour l'assistant", e);
+            errorMessage = errorPrefix + e.getMessage();
 
         } finally {
             buildingTools.stopTracking();
         }
 
         long latency = System.currentTimeMillis() - start;
-        String modelName = "java-verified-readings";
 
         AiInteraction interaction = new AiInteraction();
         interaction.setId(interactionId);
@@ -157,6 +221,17 @@ public class AiService {
         response.put("model", modelName);
 
         return response;
+    }
+
+    static String formatVerifiedRiskScore(String score, String roomId) {
+        String verifiedScore = score == null || score.isBlank()
+                ? "Score ML indisponible pour la salle "
+                        + (roomId == null || roomId.isBlank() ? "non precisee" : roomId) + "."
+                : score.trim();
+
+        return verifiedScore
+                + "\nNiveau : indisponible; aucun seuil de classification n'est fourni."
+                + "\nFacteurs explicatifs : indisponibles; l'outil retourne uniquement le score, son unite, son capteur et son horodatage.";
     }
 
     private String formatVerifiedReadings(String readings, String roomId) {
