@@ -28,6 +28,7 @@ public interface EmergencyAiAgent {
         - MOTION : une valeur d'au moins 0.5 dans les 60 dernieres secondes contribue a la regle d'occupation.
         Ces regles sont des criteres techniques de detection du projet. Elles ne constituent pas une garantie generale qu'une valeur inferieure est sans danger.
         Ne declare jamais une zone sure uniquement parce qu'un seuil de detection n'est pas atteint.
+        Un score ML RISK seul, sans seuil d'action valide pour ce modele, incident confirme, alarme officielle ou signe observe de danger, ne suffit pas a conclure a un danger immediat ni a recommander une evacuation ou un eloignement. Dans ce cas, restitue le score exactement et indique que son interpretation operationnelle est indisponible. Ne presente pas non plus la salle comme sure.
 
         REGLES DE SECURITE HUMAINE :
         1. La securite des personnes est prioritaire.
