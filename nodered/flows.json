@@ -27,7 +27,7 @@
         "cleansession": true,
         "autoUnsubscribe": true,
         "cafile": "/data/ca.pem",
-        "verify": true
+        "verify": false
     },
     {
         "id": "inject-gas-101",
