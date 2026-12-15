@@ -16,16 +16,18 @@
     {
         "id": "mqtt-broker-config",
         "type": "mqtt-broker",
-        "name": "HiveMQ Local",
-        "broker": "host.docker.internal",
-        "port": "1883",
+        "name": "HiveMQ Production",
+        "broker": "hivemq",
+        "port": "8883",
         "clientid": "nodered-edge-gateway",
         "autoConnect": true,
-        "usetls": false,
+        "usetls": true,
         "protocolVersion": "4",
         "keepalive": "60",
         "cleansession": true,
-        "autoUnsubscribe": true
+        "autoUnsubscribe": true,
+        "cafile": "/data/ca.pem",
+        "verify": true
     },
     {
         "id": "inject-gas-101",
