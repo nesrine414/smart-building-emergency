@@ -53,9 +53,10 @@ public class BuildingTools {
      */
     @Tool("Retourne les dernieres mesures reelles de la salle exacte. " +
           "Chaque mesure contient son type technique exact, sa valeur, son unite et son capteur. " +
-          "Ne transforme jamais GAS en CO, CO2 ou methane.")
+          "Ne transforme jamais GAS en CO, CO2 ou methane. " +
+          "Accepte les formats '101' ou 'room-101'.")
     public String getRecentReadings(
-            @P("Identifiant exact de la salle, par exemple 101") String roomId) {
+            @P("Identifiant de la salle (ex: 101 ou room-101)") String roomId) {
 
         recordToolCall("getRecentReadings");
 
@@ -63,15 +64,18 @@ public class BuildingTools {
             return "Identifiant de salle non specifie. Aucune mesure retournee.";
         }
 
+        // Normalize roomId: strip "room-" prefix if present (database uses numeric IDs like 101)
+        String normalizedRoomId = roomId.startsWith("room-") ? roomId.substring(5) : roomId;
+
         List<SensorReading> readings =
-                readingService.findLatestByRoomId(roomId, 100);
+                readingService.findLatestByRoomId(normalizedRoomId, 100);
 
         // Conserver la mesure la plus recente pour chaque type et chaque capteur.
         Map<String, SensorReading> latestPerSensor = new LinkedHashMap<>();
 
         for (SensorReading reading : readings) {
             // Double verification : aucune correspondance partielle de salle.
-            if (!roomId.equals(reading.getRoomId())) {
+            if (!normalizedRoomId.equals(reading.getRoomId())) {
                 continue;
             }
 
@@ -90,7 +94,7 @@ public class BuildingTools {
 
         if (latestPerSensor.isEmpty()) {
             return "Aucune mesure enregistree pour la salle exacte "
-                    + roomId + ". Ne pas supposer de valeur.";
+                    + normalizedRoomId + ". Ne pas supposer de valeur.";
         }
 
         List<String> lines = new ArrayList<>();
@@ -131,9 +135,10 @@ public class BuildingTools {
      * Retourne uniquement la sortie enregistree pour la salle.
      */
     @Tool("Fournit la sortie de secours enregistree pour une salle. " +
-          "Ne garantit pas que le passage est libre en temps reel.")
+          "Ne garantit pas que le passage est libre en temps reel. " +
+          "Accepte les formats '101' ou 'room-101'.")
     public String getRoomEvacuationExit(
-            @P("Identifiant exact de la salle, par exemple 101") String roomId) {
+            @P("Identifiant de la salle (ex: 101 ou room-101)") String roomId) {
 
         recordToolCall("getRoomEvacuationExit");
 
@@ -141,7 +146,10 @@ public class BuildingTools {
             return "Salle inconnue.";
         }
 
-        Optional<Room> optRoom = roomRepository.findById(roomId);
+        // Normalize roomId: strip "room-" prefix if present (database uses numeric IDs like 101)
+        String normalizedRoomId = roomId.startsWith("room-") ? roomId.substring(5) : roomId;
+
+        Optional<Room> optRoom = roomRepository.findById(normalizedRoomId);
 
         if (optRoom.isPresent()) {
             Room room = optRoom.get();
@@ -165,9 +173,10 @@ public class BuildingTools {
      * Retourne le score RISK de la salle exacte, sans autre salle de substitution.
      */
     @Tool("Fournit le score de risque ML RISK de la salle exacte. " +
-          "Ne retourne jamais le score d'une autre salle.")
+          "Ne retourne jamais le score d'une autre salle. " +
+          "Accepte les formats '101' ou 'room-101'.")
     public String getRiskScore(
-            @P("Identifiant exact de la salle, par exemple 101") String roomId) {
+            @P("Identifiant de la salle (ex: 101 ou room-101)") String roomId) {
 
         recordToolCall("getRiskScore");
 
@@ -175,18 +184,21 @@ public class BuildingTools {
             return "Score ML indisponible : identifiant de salle manquant.";
         }
 
+        // Normalize roomId: strip "room-" prefix if present (database uses numeric IDs like 101)
+        String normalizedRoomId = roomId.startsWith("room-") ? roomId.substring(5) : roomId;
+
         List<SensorReading> readings =
-                readingService.findLatestByRoomId(roomId, 100);
+                readingService.findLatestByRoomId(normalizedRoomId, 100);
 
         for (SensorReading reading : readings) {
-            if (roomId.equals(reading.getRoomId())
+            if (normalizedRoomId.equals(reading.getRoomId())
                     && "RISK".equalsIgnoreCase(reading.getType())) {
 
                 String unit = reading.getUnit() != null
                         ? reading.getUnit()
                         : "unite non renseignee";
 
-                return "Score ML RISK de " + roomId
+                return "Score ML RISK de " + normalizedRoomId
                         + " : valeur=" + reading.getValue()
                         + " | unite=" + unit
                         + " | capteur=" + reading.getSensorId()
@@ -196,6 +208,6 @@ public class BuildingTools {
         }
 
         return "Score de risque ML indisponible pour "
-                + roomId + ". Aucune valeur ne peut etre supposee.";
+                + normalizedRoomId + ". Aucune valeur ne peut etre supposee.";
     }
 }
