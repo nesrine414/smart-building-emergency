@@ -24,7 +24,7 @@ public class AiAgentFactory {
                 .baseUrl(baseUrl)
                 .modelName(modelName)
                 .temperature(0.2) // Température basse pour éviter les hallucinations
-                .timeout(Duration.ofSeconds(60))
+                .timeout(Duration.ofSeconds(180))
                 .build();
 
         return AiServices.builder(EmergencyAiAgent.class)
