@@ -55,7 +55,7 @@ public class BuildingTools {
           "Chaque mesure contient son type technique exact, sa valeur, son unite et son capteur. " +
           "Ne transforme jamais GAS en CO, CO2 ou methane.")
     public String getRecentReadings(
-            @P("Identifiant exact de la salle, par exemple room-102") String roomId) {
+            @P("Identifiant exact de la salle, par exemple 101") String roomId) {
 
         recordToolCall("getRecentReadings");
 
@@ -133,7 +133,7 @@ public class BuildingTools {
     @Tool("Fournit la sortie de secours enregistree pour une salle. " +
           "Ne garantit pas que le passage est libre en temps reel.")
     public String getRoomEvacuationExit(
-            @P("Identifiant exact de la salle, par exemple room-102") String roomId) {
+            @P("Identifiant exact de la salle, par exemple 101") String roomId) {
 
         recordToolCall("getRoomEvacuationExit");
 
@@ -167,7 +167,7 @@ public class BuildingTools {
     @Tool("Fournit le score de risque ML RISK de la salle exacte. " +
           "Ne retourne jamais le score d'une autre salle.")
     public String getRiskScore(
-            @P("Identifiant exact de la salle, par exemple room-102") String roomId) {
+            @P("Identifiant exact de la salle, par exemple 101") String roomId) {
 
         recordToolCall("getRiskScore");
 

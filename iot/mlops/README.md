@@ -150,7 +150,7 @@ Pour chaque salle, `infer.py` garde la médiane des 3 dernières mesures reçues
 attend d'avoir les trois capteurs (ou 5 s au plus), puis publie au plus un score toutes les 5 s :
 
 ```
-smartbuilding/bld-01/room-101/RISK
+smartbuilding/building-1/room-101/RISK
 {"sensorId": "ml-101", "type": "RISK", "value": 0.632, "unit": "score", "timestamp": 1762940000000}
 ```
 

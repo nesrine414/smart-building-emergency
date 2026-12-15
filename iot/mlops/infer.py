@@ -137,7 +137,7 @@ class RoomState:
 
 
 def room_sensor_id(room_id):
-    """room-101 -> ml-101 (même numérotation que gas-101, temp-101...)."""
+    """101 -> ml-101 (même numérotation que gas-101, temp-101...)."""
     return "ml-" + (room_id[5:] if room_id.startswith("room-") else room_id)
 
 

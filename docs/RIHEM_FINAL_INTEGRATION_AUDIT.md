@@ -47,7 +47,7 @@ Angular 21.2.25, composants autonomes, signals, `@angular/build:application`, so
 |---|---|---|
 | Connexion / callback | IAM (PKCE S256) | testé hors ligne (§ H) |
 | Tableau de bord | REST + WebSocket | mesures multi-sources, fraîcheur, date |
-| Carte interactive | `/api/buildings` + `/rooms`, incidents | bâtiment/étage réels par défaut (plus de `bld-01` codé en dur) |
+| Carte interactive | `/api/buildings` + `/rooms`, incidents | bâtiment/étage réels par défaut (plus de `building-1` codé en dur) |
 | Alertes, incidents | `/api/incidents` + événements `incident` | fusion versionnée (`updatedAt`) |
 | Safety status | mesures, incidents, connexion | **corrigé** : plus aucun état fictif |
 | Notifications, profil, assistant IA | services existants | non modifiés |
@@ -134,7 +134,7 @@ Proposition prête : **`docs/propositions/undertow-spa-fallback.cli`** (non appl
 
 **Interventions demandées :** voir § I (tâches N1 à N5).
 
-**Limite de contrat backend :** `/api/rooms/{roomId}/actuators` ne porte pas le `buildingId` : ambigu si deux bâtiments partagent un identifiant de salle (pas le cas des données actuelles, `bld-01` seul).
+**Limite de contrat backend :** `/api/rooms/{roomId}/actuators` ne porte pas le `buildingId` : ambigu si deux bâtiments partagent un identifiant de salle (pas le cas des données actuelles, `building-1` seul).
 
 ---
 
@@ -146,7 +146,7 @@ Proposition prête : **`docs/propositions/undertow-spa-fallback.cli`** (non appl
 |---|---|
 | Comptes Edge | `pi-etage-1/2/3` (RBAC HiveMQ), client IDs `sbe-edge-etage-1/2/3` |
 | Périmètre RBAC | chaque Edge ne peut publier que sur `smartbuilding/+/room-101` (resp. 201, 301) |
-| Journal d'exécution (`logs/multi-edge/*.log`) | connexion TLS à `mqtt.sbe-team.me:8883`, ≈ 4 070 cycles de 2 s par Edge (≈ 2 h 15), salles 101/201/301 de `bld-01`, types GAS, SMOKE, TEMPERATURE… |
+| Journal d'exécution (`logs/multi-edge/*.log`) | connexion TLS à `mqtt.sbe-team.me:8883`, ≈ 4 070 cycles de 2 s par Edge (≈ 2 h 15), salles 101/201/301 de `building-1`, types GAS, SMOKE, TEMPERATURE… |
 | Fin d'exécution | les trois Edge se sont arrêtés **au même moment** sur `Message publish failed: The client is not currently connected` (perte de connexion broker ou réseau, sans reconnexion côté simulateur) |
 | Broker aujourd'hui | négociation TLS 1.3 réussie sur 8883 ; certificat de la CA privée du projet, SAN incluant `mqtt.sbe-team.me` ; aucun message publié par Rihem |
 | Simulateur | anomalie : dans `parse_args()`, `return args` est désormais indenté dans `if args.password is None:` → avec `--password` explicite, la fonction renvoie `None` (plantage) |

@@ -36,7 +36,7 @@ DEFAULT_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:7b")
 
 SYSTEM_PROMPT = ("Tu es l'assistant de sécurité d'un bâtiment intelligent. Pour répondre, appelle les "
                  "outils disponibles au lieu d'inventer des valeurs. Réponds en français, en 3 phrases maximum.")
-QUESTION = "Quelles sont les dernières mesures de la salle room-101 ? Y a-t-il un danger ?"
+QUESTION = "Quelles sont les dernières mesures de la salle 101 ? Y a-t-il un danger ?"
 EXPECTED_TOOL = "getRecentReadings"
 EXPECTED_ROOM = "101"
 
@@ -46,21 +46,21 @@ TOOLS = [
         "name": "getRecentReadings",
         "description": "Dernière valeur de chaque capteur (gaz, fumée, température, humidité, présence) d'une salle.",
         "parameters": {"type": "object", "required": ["roomId"],
-                       "properties": {"roomId": {"type": "string", "description": "identifiant de la salle, ex. room-101"}}}}},
+                       "properties": {"roomId": {"type": "string", "description": "identifiant de la salle, ex. 101"}}}}},
     {"type": "function", "function": {
         "name": "getRoomEvacuationExit",
         "description": "Sortie de secours conseillée pour une salle.",
         "parameters": {"type": "object", "required": ["roomId"],
-                       "properties": {"roomId": {"type": "string", "description": "identifiant de la salle, ex. room-101"}}}}},
+                       "properties": {"roomId": {"type": "string", "description": "identifiant de la salle, ex. 101"}}}}},
     {"type": "function", "function": {
         "name": "getRiskScore",
         "description": "Score de risque d'incendie entre 0 et 1 calculé par le modèle ML pour une salle.",
         "parameters": {"type": "object", "required": ["roomId"],
-                       "properties": {"roomId": {"type": "string", "description": "identifiant de la salle, ex. room-101"}}}}},
+                       "properties": {"roomId": {"type": "string", "description": "identifiant de la salle, ex. 101"}}}}},
 ]
 
 # Résultat simulé de l'outil, renvoyé au modèle pour la boucle complète.
-TOOL_RESULT = ("Salle room-101 : GAS 1250 ppm (seuil 1000), SMOKE 20 ppm, TEMPERATURE 24.1 C, "
+TOOL_RESULT = ("Salle 101 : GAS 1250 ppm (seuil 1000), SMOKE 20 ppm, TEMPERATURE 24.1 C, "
                "HUMIDITY 45 %, MOTION présence détectée il y a 12 s.")
 
 
@@ -120,7 +120,7 @@ def check_tool_call(response):
                 arguments = {}
         if function.get("name") == EXPECTED_TOOL and EXPECTED_ROOM in str(arguments.get("roomId", "")):
             return True, f"{EXPECTED_TOOL}({arguments}) ; outils appelés : {names}"
-    return False, f"outils appelés {names}, mais pas {EXPECTED_TOOL} avec roomId room-101"
+    return False, f"outils appelés {names}, mais pas {EXPECTED_TOOL} avec roomId 101"
 
 
 def full_loop(args):

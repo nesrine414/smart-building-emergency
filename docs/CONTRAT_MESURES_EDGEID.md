@@ -36,8 +36,8 @@ désactivé tant que son Edge n'est pas décidé : `docs/NODE_RED_MQTT_TLS.md`).
 ## 1 bis. Confiance et contrôles (edgeId n'est pas une preuve d'identité)
 
 - **Identité réelle : le compte MQTT.** HiveMQ File RBAC (`infra/mqtt/gen_credentials.py`) limite `pi-etage-N`
-  à `smartbuilding/bld-01/room-N01/{GAS,SMOKE,TEMPERATURE,HUMIDITY,MOTION,actuator}` (publication, non retenue)
-  et `smartbuilding/bld-01/room-N01/cmd` (abonnement), sans joker sur le bâtiment ni la salle. Testé contre un vrai broker :
+  à `smartbuilding/building-1/room-N01/{GAS,SMOKE,TEMPERATURE,HUMIDITY,MOTION,actuator}` (publication, non retenue)
+  et `smartbuilding/building-1/room-N01/cmd` (abonnement), sans joker sur le bâtiment ni la salle. Testé contre un vrai broker :
   `iot/simulator/tests/test_rbac_edges.sh`.
 - **Le broker ne contrôle pas le contenu du message** : un compte autorisé sur sa salle peut y écrire n'importe
   quel edgeId. Le backend ne connaît pas le compte émetteur.
@@ -48,7 +48,7 @@ désactivé tant que son Edge n'est pas décidé : `docs/NODE_RED_MQTT_TLS.md`).
 - **Cohérence du topic** (`RoomLocationCheck`) : un message (mesure ou confirmation d'actionneur) qui place une
   salle connue dans un autre bâtiment que le sien est refusé et journalisé ; une salle inconnue reste acceptée.
 - **Compte partagé `sbe-device`** (démonstrations, contrôle `check_mqtt_security.py`) : droits historiques par
-  défaut ; `MQTT_DEVICE_SCOPE=bld-01/room-101,...` dans `.env` le limite à des salles précises (sans joker).
+  défaut ; `MQTT_DEVICE_SCOPE=building-1/room-101,...` dans `.env` le limite à des salles précises (sans joker).
 - **Limite connue** : pas de portée par bâtiment dans l'IAM (les routes
   `/api/readings*` et le WebSocket exigent un jeton valide, sans filtrage par bâtiment).
 

@@ -86,23 +86,23 @@ check('REST GET /api/readings/latest (OCCUPANT)', latest.status === 200 && lates
 const history = await get('/readings?limit=200', admin.token);
 check('REST GET /api/readings?limit=200 (ADMIN, historique)', history.status === 200
   && history.body.some((r) => wanted.has(key(r))), `HTTP ${history.status}, ${history.body.length} mesures`);
-const rooms = await get('/buildings/bld-01/rooms', admin.token);
+const rooms = await get('/buildings/building-1/rooms', admin.token);
 const roomIds = (rooms.body || []).map((r) => r.id).sort();
-check('REST GET /api/buildings/bld-01/rooms', ['room-101', 'room-102', 'room-201'].every((r) => roomIds.includes(r)),
+check('REST GET /api/buildings/building-1/rooms', ['101', '102', '201'].every((r) => roomIds.includes(r)),
   roomIds.join(', '));
 
 // ---------- Périmètre de bâtiments (serveur réel) ----------
-const occRooms2 = await get('/buildings/bld-02/rooms', occupant.token);
-const adminRooms2 = await get('/buildings/bld-02/rooms', admin.token);
-check('Périmètre : OCCUPANT (bld-01) sur un autre bâtiment -> 404, ADMIN -> 200',
+const occRooms2 = await get('/buildings/building-2/rooms', occupant.token);
+const adminRooms2 = await get('/buildings/building-2/rooms', admin.token);
+check('Périmètre : OCCUPANT (building-1) sur un autre bâtiment -> 404, ADMIN -> 200',
   occRooms2.status === 404 && adminRooms2.status === 200, `OCCUPANT ${occRooms2.status}, ADMIN ${adminRooms2.status}`);
 const occBuildings = await get('/buildings', occupant.token);
-check('Périmètre : liste des bâtiments OCCUPANT limitée à bld-01',
-  occBuildings.status === 200 && occBuildings.body.every((b) => b.id === 'bld-01'),
+check('Périmètre : liste des bâtiments OCCUPANT limitée à building-1',
+  occBuildings.status === 200 && occBuildings.body.every((b) => b.id === 'building-1'),
   (occBuildings.body || []).map((b) => b.id).join(', '));
 const occLatest = await get('/readings/latest?maxAgeHours=168', occupant.token);
 check('Périmètre : /readings/latest OCCUPANT sans mesure d’un autre bâtiment',
-  occLatest.status === 200 && occLatest.body.every((r) => r.buildingId === 'bld-01'), `${occLatest.body.length} mesures, toutes bld-01`);
+  occLatest.status === 200 && occLatest.body.every((r) => r.buildingId === 'building-1'), `${occLatest.body.length} mesures, toutes building-1`);
 
 // ---------- Test H : sécurité ----------
 const noToken = await get('/readings/latest');
@@ -111,17 +111,17 @@ const forbidden = await fetch(`${API}/incidents/inexistant`, {
   method: 'PATCH', headers: { Authorization: `Bearer ${occupant.token}`, 'Content-Type': 'application/json' },
   body: JSON.stringify({ status: 'RESOLVED' }) });
 check('OCCUPANT : action ADMIN (PATCH /api/incidents/{id}) refusée', forbidden.status === 403, `HTTP ${forbidden.status}`);
-const forbiddenCmd = await fetch(`${API}/rooms/room-101/actuators`, {
+const forbiddenCmd = await fetch(`${API}/rooms/101/actuators`, {
   method: 'POST', headers: { Authorization: `Bearer ${occupant.token}`, 'Content-Type': 'application/json' },
   body: JSON.stringify({ actuator: 'SIREN', action: 'OFF' }) });
 check('OCCUPANT : commande d’actionneur (ADMIN) refusée', forbiddenCmd.status === 403, `HTTP ${forbiddenCmd.status}`);
 
 // ---------- Test G : scénario incendie (simulateur du dépôt, inchangé) ----------
-// Reproductibilité : un incident FIRE room-101 resté ouvert (essai précédent) est résolu par l'API ADMIN,
+// Reproductibilité : un incident FIRE 101 resté ouvert (essai précédent) est résolu par l'API ADMIN,
 // comme le ferait un administrateur ; le scénario doit alors ouvrir un NOUVEL incident et déclencher les
 // actionneurs une seule fois.
 const before = await get('/incidents', admin.token);
-for (const i of (before.body || []).filter((x) => x.roomId === 'room-101' && x.type === 'FIRE' && x.status !== 'RESOLVED')) {
+for (const i of (before.body || []).filter((x) => x.roomId === '101' && x.type === 'FIRE' && x.status !== 'RESOLVED')) {
   const r = await fetch(`${API}/incidents/${i.id}`, { method: 'PATCH',
     headers: { Authorization: `Bearer ${admin.token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ status: 'RESOLVED' }) });
@@ -139,25 +139,25 @@ writeFileSync(join(OUT, 'simulateur-fire.log'), simLog.replace(/(password|passwd
 await sleep(3000);
 check('Simulateur --scenario fire (35 cycles, 1 s)', simCode === 0 && /Cycle 35 envoy/.test(simLog), `code ${simCode}`);
 
-const fireReadings = JSON.parse(mongo(`JSON.stringify(db.readings.aggregate([{$match:{roomId:"room-101",`
+const fireReadings = JSON.parse(mongo(`JSON.stringify(db.readings.aggregate([{$match:{roomId:"101",`
   + `timestamp:{$gte:${fireStart}}}},{$group:{_id:"$type",n:{$sum:1},max:{$max:"$value"}}}]).toArray())`));
-check('MongoDB : mesures du scénario (room-101)', fireReadings.length >= 3,
+check('MongoDB : mesures du scénario (101)', fireReadings.length >= 3,
   fireReadings.map((g) => `${g._id} n=${g.n} max=${g.max}`).join(' ; '));
 
 const incidents = await get('/incidents', admin.token);
-const fires = (incidents.body || []).filter((i) => i.roomId === 'room-101' && i.type === 'FIRE' && i.status !== 'RESOLVED');
-check('Incident FIRE room-101 ouvert, sans doublon', fires.length === 1,
+const fires = (incidents.body || []).filter((i) => i.roomId === '101' && i.type === 'FIRE' && i.status !== 'RESOLVED');
+check('Incident FIRE 101 ouvert, sans doublon', fires.length === 1,
   fires.map((i) => `${i.id} ${i.severity} ${i.status} détecté=${i.detectedAt ? new Date(i.detectedAt).toISOString() : '-'}`
     + ` ${openBefore.includes(i.id) ? '(déjà ouvert avant le test)' : '(créé par le test)'}`).join(' ; ') || 'aucun');
 const wsIncidents = events.filter((e) => e.at >= fireStart && e.msg.kind === 'incident')
-  .map((e) => e.msg.data).filter((i) => i.roomId === 'room-101');
-check('WebSocket : événements « incident » room-101', wsIncidents.length >= 1,
+  .map((e) => e.msg.data).filter((i) => i.roomId === '101');
+check('WebSocket : événements « incident » 101', wsIncidents.length >= 1,
   `${wsIncidents.length} événement(s), types ${[...new Set(wsIncidents.map((i) => i.type))].join(',')}`);
 check('Actionneurs : commandes reçues par l’équipement simulé', /Salle 101 : sirène ON/.test(simLog)
   && /Salle 101 : issue de secours OPEN/.test(simLog), 'sirène ON, issue de secours OPEN');
 const wsFireReadings = events.filter((e) => e.at >= fireStart && e.msg.kind === 'reading'
-  && e.msg.data.roomId === 'room-101').length;
-check('WebSocket : mesures temps réel du scénario', wsFireReadings >= 35, `${wsFireReadings} événements room-101`);
+  && e.msg.data.roomId === '101').length;
+check('WebSocket : mesures temps réel du scénario', wsFireReadings >= 35, `${wsFireReadings} événements 101`);
 
 ws.close();
 writeFileSync(join(OUT, 'e2e-resultats.json'), JSON.stringify({ date: new Date().toISOString(), results }, null, 2));
