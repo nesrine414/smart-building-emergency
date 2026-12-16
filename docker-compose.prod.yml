@@ -126,9 +126,8 @@ services:
       retries: 3
       start_period: 60s
 
-  # Serveur MCP (Nesrine, tâche 3) : outils en lecture seule sur MongoDB pour l'agent IA de api.war.
-  # Profil « mcp » : ignoré tant que son code (iot/mcp, Dockerfile, route /health) n'est pas commité.
-  # Activer : COMPOSE_PROFILES=mcp dans .env, puis bash deploy/compose.sh up -d mcp-server.
+  # Serveur MCP : outils de lecture seule sur MongoDB pour l'agent IA de api.war.
+  # Activer : COMPOSE_PROFILES=mcp dans .env, puis bash deploy/compose.sh up -d --build mcp-server.
   mcp-server:
     profiles: ["mcp"]
     build: ./iot/mcp
@@ -136,9 +135,16 @@ services:
     container_name: smart-building-mcp
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8765:8765"     # api.war (sur l'hôte) : MCP_SERVER_URL=http://localhost:8765
+      - "127.0.0.1:8765:8765"     # api.war (sur l'hôte) : MCP_SERVER_URL=http://127.0.0.1:8765/mcp
     environment:
       MONGO_URI: ${MONGO_BI_URI:-}
+      MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:-}
+      MCP_ALLOWED_BUILDINGS: ${MCP_ALLOWED_BUILDINGS:-building-1}
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: 8765
+      HOME: /tmp
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
     depends_on:
       - mongodb
     read_only: true

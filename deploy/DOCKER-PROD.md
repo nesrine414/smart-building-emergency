@@ -53,8 +53,39 @@ HiveMQ relit `credentials.xml` toutes les 60 s : les nouveaux comptes `pi-etage-
 redémarrage. Copier les mots de passe `MQTT_PI_ETAGE_N_PASSWORD` sur chaque Raspberry Pi d'étage
 (et `MQTT_ML_PASSWORD` sur le Pi `sbe-ml-edge`) par un canal privé.
 
-Serveur MCP (quand Nesrine a commité `iot/mcp/` avec un `Dockerfile` et une route `/health`) :
-ajouter `COMPOSE_PROFILES=mcp` au `.env`, puis `bash deploy/compose.sh up -d --build mcp-server`.
+Serveur MCP : créer le compte MongoDB en lecture seule s'il n'existe pas encore :
+
+```bash
+bash deploy/server/create-bi-user.sh
+```
+
+Conserver `MONGO_BI_URI` dans `/opt/sbe/.env`, puis ajouter un jeton Bearer aléatoire et la liste
+des bâtiments autorisés sans afficher ni commiter le jeton :
+
+```bash
+if ! grep -Eq '^MCP_AUTH_TOKEN=.{32,}$' /opt/sbe/.env; then
+  sed -i '/^MCP_AUTH_TOKEN=/d' /opt/sbe/.env
+  printf 'MCP_AUTH_TOKEN=%s\n' "$(openssl rand -hex 32)" >> /opt/sbe/.env
+fi
+if ! grep -Eq '^MCP_ALLOWED_BUILDINGS=building-[1-9][0-9]*(,building-[1-9][0-9]*)*$' /opt/sbe/.env; then
+  sed -i '/^MCP_ALLOWED_BUILDINGS=/d' /opt/sbe/.env
+  printf 'MCP_ALLOWED_BUILDINGS=building-1\n' >> /opt/sbe/.env
+fi
+chmod 600 /opt/sbe/.env
+```
+
+Construire et démarrer le profil MCP seul ; le port de l'hôte reste lié à la boucle locale :
+
+```bash
+cd /opt/sbe/smart-building-emergency
+COMPOSE_PROFILES=mcp bash deploy/compose.sh up -d --build mcp-server
+bash deploy/compose.sh ps mcp-server
+curl -fsS http://127.0.0.1:8765/health
+```
+
+URL MCP : `http://127.0.0.1:8765/mcp`, avec l'en-tête `Authorization: Bearer <MCP_AUTH_TOKEN>`.
+Le job `Livraison` reconstruit le conteneur si `iot/mcp/` change, à condition que `COMPOSE_PROFILES=mcp`
+soit présent dans `/opt/sbe/.env` (ou `COMPOSE_PROFILES=ollama,mcp` si Ollama est déjà activé).
 
 ## 3. Démarrer, arrêter, mettre à jour
 

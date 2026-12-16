@@ -788,9 +788,9 @@ if [[ "$NO_GIT" -eq 0 ]]; then
     git -C "$REPO_DIR" diff --name-only "$old" "$SHA" >"$REL/changed-files"
     log "  $(wc -l <"$REL/changed-files") fichier(s) changé(s)"
   fi
-  if grep -Eq '^(iot/mlops/|docker-compose(\.[a-z]+)?\.yml$|deploy/compose\.sh$)' "$REL/changed-files"; then
-    log "  code de sbe-ml ou fichiers compose modifiés : reconstruction"
-    command -v docker >/dev/null 2>&1 || die "docker absent : impossible de reconstruire sbe-ml"
+  if grep -Eq '^(iot/(mlops|mcp)/|docker-compose(\.[a-z]+)?\.yml$|deploy/compose\.sh$)' "$REL/changed-files"; then
+    log "  code Docker ou fichiers compose modifiés : reconstruction"
+    command -v docker >/dev/null 2>&1 || die "docker absent : impossible de reconstruire les services Docker"
     touch "$REL/state/compose"
     compose up -d --build
   fi
