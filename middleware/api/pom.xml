@@ -39,6 +39,13 @@
             <version>0.35.0</version>
         </dependency>
 
+        <!-- LangChain4j MCP (Connexion au serveur MCP read-only) -->
+        <dependency>
+            <groupId>dev.langchain4j</groupId>
+            <artifactId>langchain4j-mcp</artifactId>
+            <version>1.25.0-beta35</version>
+        </dependency>
+
     <!--   Tests unitaires (configuration MQTT, étape 3)   -->
     <dependency>
         <groupId>org.junit.jupiter</groupId>
