@@ -31,8 +31,9 @@ manuel ───────┘   Tests Python (pytest) ────┴─> Buil
    Artefact `sbe-app` gardé 7 jours (onglet Actions > l'exécution > Artifacts).
 3. **Déploiement**, seulement pour `main` (jamais pour une pull request), sur le serveur lui-même :
    `deploy-app.sh` copie la version dans `/opt/sbe/releases/<date>-<commit>/`, photographie ce qui
-   est en ligne, avance le dépôt du serveur au commit, reconstruit `sbe-ml` si `iot/mlops/` ou un
-  fichier compose a changé, remplace les PWA dans `/var/opt/wildfly/www/root` et `www/admin`,
+   est en ligne, avance le dépôt du serveur au commit, reconstruit les services Docker actifs si
+   `iot/mlops/`, `iot/mcp/` ou un fichier compose a changé, remplace les PWA dans
+   `/var/opt/wildfly/www/root` et `www/admin`,
    dépose `iam.war` puis `api.war` dans le dossier du scanner de WildFly et attend `.deployed`.
 4. **Contrôles** (jusqu'à 2 minutes) : `www` et `admin` répondent par leur `index.html`, la découverte
   OIDC de l'IAM répond (`"issuer"`), `sbe-ml` est `healthy`. Les contrôles HTTPS résolvent chaque
