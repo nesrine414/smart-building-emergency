@@ -1,22 +1,26 @@
 package com.smartbuilding.ai;
 
+import dev.langchain4j.mcp.McpToolProvider;
 import dev.langchain4j.mcp.client.DefaultMcpClient;
 import dev.langchain4j.mcp.client.McpClient;
-import dev.langchain4j.mcp.client.McpToolProvider;
 import dev.langchain4j.mcp.client.transport.McpTransport;
-import dev.langchain4j.mcp.client.transport.http.HttpMcpTransport;
-import dev.langchain4j.model.chat.ChatLanguageModel;
+import dev.langchain4j.mcp.client.transport.http.StreamableHttpMcpTransport;
+import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.ollama.OllamaChatModel;
 import dev.langchain4j.service.AiServices;
+import dev.langchain4j.service.tool.ToolProvider;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Produces;
 import jakarta.inject.Inject;
 import java.time.Duration;
-import java.util.List;
-import java.util.Optional;
+import java.util.Map;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 @ApplicationScoped
 public class AiAgentFactory {
+
+    private static final Logger LOG = Logger.getLogger(AiAgentFactory.class.getName());
 
     @Inject
     private BuildingTools buildingTools;
@@ -24,51 +28,59 @@ public class AiAgentFactory {
     @Produces
     @ApplicationScoped
     public EmergencyAiAgent createEmergencyAiAgent() {
-        String baseUrl = System.getProperty("ollama.base.url", "http://localhost:11434");
-        String modelName = System.getProperty("ollama.model.name", "llama3.2:3b");
+        String baseUrl = config("ollama.base.url", "OLLAMA_BASE_URL", "http://localhost:11434");
+        String modelName = config("ollama.model.name", "OLLAMA_MODEL_NAME", "llama3.2:3b");
 
-        ChatLanguageModel chatModel = OllamaChatModel.builder()
+        ChatModel chatModel = OllamaChatModel.builder()
                 .baseUrl(baseUrl)
                 .modelName(modelName)
                 .temperature(0.2) // Température basse pour éviter les hallucinations
                 .timeout(Duration.ofSeconds(180))
                 .build();
 
-        // MCP Server configuration (optional - falls back to BuildingTools if not set)
-        String mcpServerUrl = System.getProperty("mcp.server.url");
-        String mcpAuthToken = System.getProperty("mcp.auth.token");
+        String mcpServerUrl = config("mcp.server.url", "MCP_SERVER_URL", null);
+        String mcpAuthToken = config("mcp.auth.token", "MCP_AUTH_TOKEN", null);
 
-        List<Object> tools = Optional.ofNullable(mcpServerUrl)
-                .filter(url -> !url.isBlank())
-                .map(url -> createMcpTools(url, mcpAuthToken))
-                .orElseGet(() -> List.of(buildingTools));
+        var builder = AiServices.builder(EmergencyAiAgent.class)
+                .chatModel(chatModel);
 
-        return AiServices.builder(EmergencyAiAgent.class)
-                .chatLanguageModel(chatModel)
-                .tools(tools)
-                .build();
+        ToolProvider mcpToolProvider = (mcpServerUrl != null && !mcpServerUrl.isBlank())
+                ? createMcpToolProvider(mcpServerUrl.trim(), mcpAuthToken)
+                : null;
+
+        if (mcpToolProvider != null) {
+            return builder.toolProvider(mcpToolProvider).build();
+        }
+        return builder.tools(buildingTools).build();
     }
 
-    private List<Object> createMcpTools(String mcpServerUrl, String mcpAuthToken) {
+    private ToolProvider createMcpToolProvider(String mcpServerUrl, String mcpAuthToken) {
         try {
-            McpTransport transport = HttpMcpTransport.builder()
-                    .url(mcpServerUrl)
-                    .authToken(mcpAuthToken)
-                    .build();
+            StreamableHttpMcpTransport.Builder transportBuilder = StreamableHttpMcpTransport.builder()
+                    .url(mcpServerUrl);
+            if (mcpAuthToken != null && !mcpAuthToken.isBlank()) {
+                transportBuilder.customHeaders(Map.of("Authorization", "Bearer " + mcpAuthToken.trim()));
+            }
+            McpTransport transport = transportBuilder.build();
 
             McpClient mcpClient = DefaultMcpClient.builder()
                     .transport(transport)
                     .build();
 
-            McpToolProvider toolProvider = McpToolProvider.builder()
+            return McpToolProvider.builder()
                     .mcpClients(mcpClient)
                     .build();
-
-            return List.of(toolProvider);
         } catch (Exception e) {
-            // Log and fall back to local tools if MCP connection fails
-            System.err.println("Failed to connect to MCP server at " + mcpServerUrl + ", falling back to local tools: " + e.getMessage());
-            return List.of(buildingTools);
+            LOG.log(Level.WARNING, "Failed to connect to MCP server at " + mcpServerUrl + ", falling back to local tools", e);
+            return null;
         }
+    }
+
+    private static String config(String sysProp, String envVar, String defaultValue) {
+        String value = System.getProperty(sysProp);
+        if (value == null || value.isBlank()) {
+            value = System.getenv(envVar);
+        }
+        return (value == null || value.isBlank()) ? defaultValue : value;
     }
 }

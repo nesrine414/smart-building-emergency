@@ -29,14 +29,14 @@
         <dependency>
             <groupId>dev.langchain4j</groupId>
             <artifactId>langchain4j</artifactId>
-            <version>0.35.0</version>
+            <version>1.25.0</version>
         </dependency>
 
         <!-- LangChain4j Ollama (Communication avec le LLM local) -->
         <dependency>
             <groupId>dev.langchain4j</groupId>
             <artifactId>langchain4j-ollama</artifactId>
-            <version>0.35.0</version>
+            <version>1.25.0</version>
         </dependency>
 
         <!-- LangChain4j MCP (Connexion au serveur MCP read-only) -->
