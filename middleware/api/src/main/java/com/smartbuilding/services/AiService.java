@@ -427,8 +427,15 @@ public class AiService {
             Result<String> result = agent.chat(prompt);
             answer = result.content();
 
-            // Récupération des VRAIS outils exécutés par LangChain4j
-            toolsUsed = new ArrayList<>(buildingTools.getTrackedTools());
+            // Récupération des VRAIS outils exécutés par LangChain4j (MCP ou locaux)
+            if (result.toolExecutions() != null && !result.toolExecutions().isEmpty()) {
+                toolsUsed = result.toolExecutions().stream()
+                        .map(exec -> exec.request().name())
+                        .distinct()
+                        .toList();
+            } else {
+                toolsUsed = new ArrayList<>(buildingTools.getTrackedTools());
+            }
 
             // Récupération des VRAIS jetons (tokens)
             TokenUsage tokenUsage = result.tokenUsage();
