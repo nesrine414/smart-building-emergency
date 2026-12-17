@@ -1,5 +1,6 @@
 package com.smartbuilding.ai;
 
+import dev.langchain4j.http.client.jdk.JdkHttpClient;
 import dev.langchain4j.mcp.McpToolProvider;
 import dev.langchain4j.mcp.client.DefaultMcpClient;
 import dev.langchain4j.mcp.client.McpClient;
@@ -12,6 +13,7 @@ import dev.langchain4j.service.tool.ToolProvider;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Produces;
 import jakarta.inject.Inject;
+import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Map;
 import java.util.logging.Level;
@@ -59,7 +61,9 @@ public class AiAgentFactory {
     private ToolProvider createMcpToolProvider(String mcpServerUrl, String mcpAuthToken) {
         try {
             StreamableHttpMcpTransport.Builder transportBuilder = StreamableHttpMcpTransport.builder()
-                    .url(mcpServerUrl);
+                    .url(mcpServerUrl)
+                    .httpClientBuilder(JdkHttpClient.builder()
+                            .httpClientBuilder(HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)));
             if (mcpAuthToken != null && !mcpAuthToken.isBlank()) {
                 transportBuilder.customHeaders(Map.of("Authorization", "Bearer " + mcpAuthToken.trim()));
             }
