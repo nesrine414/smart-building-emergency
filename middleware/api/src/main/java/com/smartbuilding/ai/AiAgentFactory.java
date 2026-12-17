@@ -49,8 +49,10 @@ public class AiAgentFactory {
                 : null;
 
         if (mcpToolProvider != null) {
+            LOG.info("AiAgentFactory: MCP ToolProvider active at " + mcpServerUrl);
             return builder.toolProvider(mcpToolProvider).build();
         }
+        LOG.info("AiAgentFactory: using local BuildingTools (MCP_SERVER_URL not set or unavailable)");
         return builder.tools(buildingTools).build();
     }
 
