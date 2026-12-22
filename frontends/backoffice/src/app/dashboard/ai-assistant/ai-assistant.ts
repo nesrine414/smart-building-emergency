@@ -8,6 +8,7 @@ import {
   answerText,
   describeAiError,
   describeAiSource,
+  roomForQuestion,
   thinkingMessage,
   toolsOf
 } from '../../core/ai/ai-utils';
@@ -100,7 +101,7 @@ export class AiAssistantComponent implements OnInit, OnDestroy {
 
   /** Questions de démonstration (feuille de route) ; « Pourquoi cet incident ? » passe par « Expliquer ». */
   readonly quickQuestions = [
-    'Quel est l’état de l’étage 2 ?',
+    'État de l’étage 2 : quelles sont les dernières mesures de la salle 201 ?',
     'Quelles sont les dernières mesures de la salle 101 ?',
     'Quel est le score de risque de la salle 201 ?',
     'Quels capteurs présentent un niveau de risque élevé ?'
@@ -125,7 +126,8 @@ export class AiAssistantComponent implements OnInit, OnDestroy {
 
     this.executeRequest(
       question,
-      this.aiService.askQuestion(question, roomId || undefined),
+      // La salle citée dans la question l'emporte sur le champ « Salle concernée ».
+      this.aiService.askQuestion(question, roomForQuestion(question, roomId)),
       () => {
         this.question = '';
       }

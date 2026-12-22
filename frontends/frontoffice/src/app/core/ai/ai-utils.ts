@@ -113,3 +113,17 @@ export function thinkingMessage(elapsedMs: number): string {
     ? `L’IA réfléchit… ${seconds} s (le modèle hébergé sur AWS peut mettre jusqu’à 3 minutes ; « Annuler » reste possible).`
     : `L’IA réfléchit… ${seconds} s`;
 }
+
+/** Salle citée dans la question (« salle 201 », « room-201 »), reconnue comme le fait le backend (AiService). */
+const ROOM_IN_QUESTION = /\b(?:salle|room)\s*-?\s*(\d+)\b/i;
+
+/**
+ * Salle à envoyer avec la question (champ roomId de /api/ai/ask). Le backend donne la priorité au roomId reçu :
+ * si la question cite elle-même une salle, rien n'est envoyé (la salle de la question fait foi) ; sinon la salle
+ * du profil, au format canonique (« room-101 » -> « 101 »).
+ */
+export function roomForQuestion(question: string, preferredRoom?: string | null): string | undefined {
+  if (ROOM_IN_QUESTION.test(question)) return undefined;
+  const room = (preferredRoom ?? '').trim().replace(/^room-/i, '');
+  return /^\d+$/.test(room) ? room : undefined;
+}

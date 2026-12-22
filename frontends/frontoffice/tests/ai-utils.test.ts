@@ -74,3 +74,14 @@ test('message d’attente : secondes écoulées, avertissement après 10 s', () 
   assert.match(thinkingMessage(AI_SLOW_NOTICE_MS + 2_000), /12 s .*jusqu’à 3 minutes/);
   assert.equal(thinkingMessage(-5), 'L’IA réfléchit… 0 s');
 });
+
+import { roomForQuestion } from '../src/app/core/ai/ai-utils.ts';
+
+test('salle envoyée : la salle citée dans la question l’emporte sur celle du profil', () => {
+  assert.equal(roomForQuestion('État de l’étage 2 : dernières mesures de la salle 201 ?', 'room-101'), undefined);
+  assert.equal(roomForQuestion('Dernières mesures de room-301', '101'), undefined);
+  assert.equal(roomForQuestion('Quelles consignes d’évacuation ?', 'room-101'), '101');
+  assert.equal(roomForQuestion('Quelles consignes ?', '201'), '201');
+  assert.equal(roomForQuestion('Quelles consignes ?', ''), undefined);
+  assert.equal(roomForQuestion('Quelles consignes ?', 'salle B'), undefined);
+});

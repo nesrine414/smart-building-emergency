@@ -22,6 +22,7 @@ import {
   answerText,
   describeAiError,
   describeAiSource,
+  roomForQuestion,
   thinkingMessage,
   toolsOf
 } from '../../core/ai/ai-utils';
@@ -100,7 +101,8 @@ export class AiAssistant implements OnDestroy {
   protected readonly quickActions = [
     {
       label: 'État de l’étage 2',
-      prompt: 'Quel est l’état de l’étage 2 ?'
+      // Salle 201 citée : données vérifiées (MongoDB) en moins d'une seconde, sans dépendre du LLM.
+      prompt: 'État de l’étage 2 : quelles sont les dernières mesures de la salle 201 ?'
     },
     {
       label: 'Mesures salle 101',
@@ -185,8 +187,10 @@ export class AiAssistant implements OnDestroy {
     this.currentRoomId.set(roomId);
 
     const payload: { question: string; roomId?: string } = { question };
-    if (roomId) {
-      payload.roomId = roomId;
+    // La salle citée dans la question l'emporte sur celle du profil (le backend privilégie roomId).
+    const room = roomForQuestion(question, roomId);
+    if (room) {
+      payload.roomId = room;
     }
 
     // AuthInterceptor ajoute automatiquement le JWT.
