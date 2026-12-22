@@ -320,7 +320,7 @@ Expected results: discovery and JWKS return JSON, the unauthenticated buildings 
 
 | Member | Main contribution |
 | --- | --- |
-| Inès Besbes | IoT Edge, Raspberry Pi, Node-RED, MQTT security, MLOps, AWS infrastructure, and CI/CD |
-| Nesrine Hamrouni | Java middleware, IAM/OIDC, AI assistant, Ollama, MCP, and MongoDB BI |
+| Inès Besbes | IoT Edge, Raspberry Pi, Node-RED, MQTT security, MLOps and CI/CD |
+| Nesrine Hamrouni | Java middleware, IAM/OIDC, AI assistant, Ollama, MCP,AWS infrastructure and MongoDB BI |
 | Rihem Ben Souissi | Front Office and Back Office PWAs, UX, OIDC client integration, and web push |
 
