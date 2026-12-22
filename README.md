@@ -1,310 +1,326 @@
-# 🏢 Smart Building Emergency System (SBE)
+# Smart Building Emergency
+
+Smart Building Emergency (SBE) is a cloud-connected IoT platform for monitoring building conditions, detecting incidents, and helping occupants and administrators respond. It combines three-floor sensor telemetry, Edge processing, machine-learning risk scores, an AI assistant, and two Angular Progressive Web Apps.
+
+The project was built for the Cloud of Things module at SUP'COM (2026–2027).
 
 <div align="center">
 
-![Project Status](https://img.shields.io/badge/status-production-success)
-![SSL Rating](https://img.shields.io/badge/SSL-A+-brightgreen)
-![TLS Version](https://img.shields.io/badge/TLS-1.3-blue)
-![WildFly](https://img.shields.io/badge/WildFly-42.0.1.Final-red)
-![Java](https://img.shields.io/badge/Java-21-orange)
-![Angular](https://img.shields.io/badge/Angular-PWA-dd0031)
-![MQTT](https://img.shields.io/badge/MQTT-HiveMQ%20TLS%208883-008080)
-![MongoDB](https://img.shields.io/badge/Database-MongoDB-green)
-![Ollama](https://img.shields.io/badge/AI-Ollama%20%7C%20LangChain4j-purple)
+![Java 21](https://img.shields.io/badge/Java-21-orange)
+![WildFly 42](https://img.shields.io/badge/WildFly-42.0.1.Final-red)
+![Angular](https://img.shields.io/badge/Angular-21-dd0031)
+![MQTT](https://img.shields.io/badge/MQTT-HiveMQ%20TLS-008080)
+![Database](https://img.shields.io/badge/Database-MongoDB-green)
+![AI](https://img.shields.io/badge/AI-Ollama%20%2B%20MCP-purple)
 
-**Plateforme IoT cloud-native de surveillance et de gestion des urgences en bâtiment intelligent (Incendie & Fuite de Gaz), avec Passerelle Edge, MLOps, Agent IA local, OAuth2/OIDC PKCE et déploiement automatisé sur AWS.**
-
-*Module : Cloud of Things (COT) · SUP'COM 2026/2027*
-
-[Front Office](https://www.sbe-team.me) • [Back Office](https://admin.sbe-team.me) • [OIDC Discovery](https://iam.sbe-team.me/iam/api/oauth2/.well-known/openid-configuration) • [API Docs](#api-documentation)
+[Occupant app](https://www.sbe-team.me) · [Administrator app](https://admin.sbe-team.me) · [API](https://api.sbe-team.me/api) · [OIDC discovery](https://iam.sbe-team.me/iam/api/oauth2/.well-known/openid-configuration)
 
 </div>
 
----
+## What the platform does
 
-## 📋 Table of Contents
+- Receives sensor measurements from three Edge locations and stores them in MongoDB.
+- Streams readings, incidents, and actuator state to the web applications.
+- Calculates an ML risk score and displays it as a score for awareness. The score is not, by itself, an official hazard classification.
+- Offers role-specific occupant and administrator interfaces, including incident handling and push notifications.
+- Provides an AI assistant that can read current measurements, active incidents, and stored ML scores through read-only tools.
+- Includes a JupyterLab notebook for presenting MongoDB data and model-training data.
+- Builds and deploys the applications through GitHub Actions, with health checks and automatic rollback on deployment failure.
 
-- [Overview](#overview)
-- [Team & Roles](#team--roles)
-- [Architecture](#architecture)
-- [Technology Stack](#technology-stack)
-- [Live Deployment](#live-deployment)
-- [Project Structure](#project-structure)
-- [API Documentation](#api-documentation)
-- [Authentication & Authorization](#authentication--authorization)
-- [IoT Integration & Edge](#iot-integration--edge)
-- [Security](#security)
-- [Deployment & CI/CD](#deployment--cicd)
-- [Testing](#testing)
-- [Contributing](#contributing)
+## Production services
 
----
+| Service | Address | Purpose |
+| --- | --- | --- |
+| Occupant PWA | [www.sbe-team.me](https://www.sbe-team.me) | Building status, readings, incidents, and occupant assistance |
+| Administrator PWA | [admin.sbe-team.me](https://admin.sbe-team.me) | Monitoring, incident management, actuator state, and AI assistant |
+| REST API | [api.sbe-team.me/api](https://api.sbe-team.me/api) | Building, reading, incident, push, and AI endpoints |
+| IAM / OIDC | [iam.sbe-team.me/iam](https://iam.sbe-team.me/iam) | Login, OAuth 2.0, OIDC discovery, and signing keys |
+| MQTT broker | mqtt.sbe-team.me:8883 | TLS-protected sensor and actuator messages |
 
-## 🌟 Overview
+## Architecture
 
-**Smart Building Emergency (SBE)** is an enterprise-grade, distributed IoT platform designed to detect, analyze, and manage critical building emergencies (fires, toxic gas leaks, abnormal temperature/smoke spikes) in real time across multi-floor smart buildings.
+~~~mermaid
+flowchart LR
+    subgraph Edge["Building Edge"]
+        PI["Raspberry Pi / Node-RED"]
+        SIM["Three-Edge simulator"]
+        EML["Optional Raspberry Pi ML inference"]
+    end
 
-### Key Highlights
+    BROKER["HiveMQ<br/>MQTT over TLS 8883"]
+    API["WildFly 42<br/>api.war + iam.war"]
+    DB[("MongoDB")]
+    ML["sbe-ml<br/>cloud inference"]
+    OLLAMA["Ollama<br/>local model on AWS"]
+    MCP["MCP server<br/>read-only MongoDB tools"]
+    FO["Front Office PWA"]
+    BO["Back Office PWA"]
+    JUPYTER["JupyterLab<br/>private tunnel"]
 
-- 📊 **Real-time Monitoring** — Live sensor telemetry and incident streaming via WebSocket (`/api/ws/events`)
-- 🔔 **Smart Alerts & Web Push** — Instant incident alerts + browser Push Notifications (VAPID)
-- 🔐 **Enterprise Security** — OAuth 2.0 / OIDC Authorization Code Flow with **PKCE (S256)** & **RS256** asymmetric JWT signing
-- 📱 **Dual Angular PWAs** — Dedicated **Front Office** (Occupants) and **Back Office** (Admins) installable offline-ready apps
-- 🔌 **Secure MQTT v5 / TLS** — HiveMQ broker on port `8883` with CA verification & File RBAC topic isolation
-- 🤖 **MLOps & Local AI Agent** — Anomaly detection (`sbe-ml`) + LangChain4j & Ollama (`llama3.2:3b`) assistant for emergency analysis
-- 🚀 **CI/CD on AWS EC2** — Automated Maven + Angular builds and zero-downtime deployment with automatic rollback
+    PI --> BROKER
+    SIM --> BROKER
+    BROKER --> API
+    BROKER --> ML
+    ML --> BROKER
+    EML --> BROKER
+    API <--> DB
+    API --> OLLAMA
+    API --> MCP
+    MCP --> DB
+    FO <--> API
+    BO <--> API
+    JUPYTER --> DB
+~~~
 
----
+In production, WildFly and Undertow serve the API, IAM service, and static PWAs. MongoDB, JupyterLab, Ollama, Node-RED, and the MCP server run on the AWS host or in Docker and are not exposed as public services. JupyterLab is reached through a private SSH tunnel or a configured Tailscale Serve endpoint.
 
-## 👥 Team & Roles
+## Building and message conventions
 
-| Member | Role | Responsibilities |
-| :--- | :--- | :--- |
-| **Inès Besbes** | Personne 1 | IoT Edge (Raspberry Pi / Node-RED), HiveMQ TLS & RBAC, MLOps (`sbe-ml`), AWS Infrastructure, CI/CD & Self-hosted Runner |
-| **Nesrine Hamrouni** | Personne 2 | Middleware Jakarta EE (WildFly 42), Security IAM (OAuth2 PKCE / OIDC RS256), REST APIs, WebSocket, LLMOps (LangChain4j / Ollama) |
-| **Rihem Ben Souissi** | Personne 3 | Angular PWAs (Front Office & Back Office), Interactive Building Map, OIDC PKCE Client Integration, Web Push UI, Nginx SSL |
+The identifiers are consistent across the simulator, Edge messages, backend, database, and user interfaces:
 
----
+| Building | Room | Edge account | Floor |
+| --- | --- | --- | --- |
+| building-1 | 101 | pi-etage-1 | 1 |
+| building-1 | 201 | pi-etage-2 | 2 |
+| building-1 | 301 | pi-etage-3 | 3 |
 
-## 🏗️ Architecture
+MQTT topic format:
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                         User Clients                            │
-│        Front Office PWA                  Back Office PWA        │
-│       (www.sbe-team.me)                 (admin.sbe-team.me)     │
-└───────────────┬─────────────────────────────────┬───────────────┘
-                │                                 │
-                └────────────────┬────────────────┘
-                                 │
-                           HTTPS (TLS 1.3 + HSTS)
-                                 │
-                ┌────────────────▼────────────────┐
-                │      Nginx Reverse Proxy        │
-                │   SSL Termination (Let's Encrypt)│
-                └────────────────┬────────────────┘
-                                 │
-        ┌────────────────────────┼────────────────────────┐
-        │                        │                        │
-┌───────▼────────┐      ┌────────▼────────┐      ┌────────▼────────┐
-│  Static PWAs   │      │   IAM Service   │      │   API Service   │
-│  /var/opt/     │      │  (WildFly 42)   │      │  (WildFly 42)   │
-│  wildfly/www   │      │  /iam (RS256)   │      │  /api + /ws     │
-└────────────────┘      └────────┬────────┘      └────────┬────────┘
-                                 │                        │
-                    ┌────────────┴────────────────────────┼───────────┐
-                    │                                     │           │
-           ┌────────▼────────┐                   ┌────────▼───┐  ┌────▼──────┐
-           │    MongoDB      │                   │   HiveMQ   │  │  sbe-ml   │
-           │  127.0.0.1:27017│                   │ TLS :8883  │  │  / Ollama │
-           └─────────────────┘                   └──────▲─────┘  └───────────┘
-                                                        │
-                                                 MQTT / TLS 8883
-                                                        │
-                                                 ┌──────┴──────┐
-                                                 │ Edge / Pi   │
-                                                 │  Node-RED   │
-                                                 └─────────────┘
-```
+~~~text
+smartbuilding/{buildingId}/{roomId}/{type}
+smartbuilding/building-1/101/GAS
+~~~
 
----
+Common reading types are GAS, SMOKE, TEMPERATURE, HUMIDITY, MOTION, and RISK. Sensor messages carry an edge ID, sensor ID, value, unit, and millisecond timestamp. The ML service publishes RISK readings with a value between 0 and 1. The applications show this value as a gauge; they do not infer a safety level from an undocumented threshold.
 
-## 🛠️ Technology Stack
+## Main capabilities
 
-### Backend & Middleware
-| Technology | Version | Purpose |
-| :--- | :--- | :--- |
-| **WildFly** | 42.0.1.Final | Jakarta EE 10 application server |
-| **Java** | 21 | Runtime & compilation |
-| **JAX-RS (RESTEasy)** | 3.1 | RESTful web services |
-| **Eclipse JNoSQL** | — | MongoDB integration |
-| **Eclipse Paho** | — | MQTT TLS client (`MqttListener`) |
-| **LangChain4j / Ollama** | `llama3.2:3b` | Local AI agent & incident explanation |
-| **WebSocket (JSR 356)** | — | Real-time event broadcasting (`/ws/events`) |
+### Web applications
 
-### Frontend
-| Technology | Purpose |
-| :--- | :--- |
-| **Angular** | Front Office & Back Office SPAs |
-| **PWA / Service Workers** | Offline capability & VAPID Web Push notifications |
-| **Web Crypto API** | Client-side OAuth2 PKCE (`S256`) |
+- **Front Office** for occupants: current building information, readings, incident details, notifications, and AI assistance.
+- **Back Office** for administrators: building and room monitoring, incident workflows, actuator state, push notifications, and AI assistance.
+- Both apps are Angular 21 installable PWAs. Their current user-facing interface is in English.
+- OAuth 2.0 Authorization Code with PKCE is used for browser login.
 
-### Data, Messaging & Infrastructure
-| Service | Purpose |
-| :--- | :--- |
-| **MongoDB** | NoSQL database (`localhost:27017`, authenticated) |
-| **HiveMQ** | MQTT broker over TLS (`8883`) with File RBAC |
-| **Nginx** | Reverse proxy, SSL termination & HSTS (`A+` rating) |
-| **Let's Encrypt (Certbot)** | Automated SSL/TLS certificates |
-| **AWS EC2 (`eu-north-1`)** | Ubuntu Server (`m7i-flex.large`, Elastic IP `13.62.97.65`) |
-| **GitHub Actions** | Automated CI/CD (`tests.yml` & `deploy.yml` + `sbe-server` runner) |
+### API and IAM
 
----
+- Java 21, Jakarta EE, and WildFly 42.0.1.Final.
+- REST APIs for buildings, rooms, sensors, readings, incidents, actuators, push notifications, and AI.
+- WebSocket event delivery at /api/ws/events.
+- OAuth 2.0 / OpenID Connect with PKCE S256 and RS256-signed JWTs.
+- Role checks and building scoping protect authorized data and incident operations.
 
-## 🌐 Live Deployment
+### IoT, Edge, and actuators
 
-### Production URLs
+- HiveMQ uses TLS on port 8883 and File RBAC to isolate backend, device, ML, and per-floor Edge accounts.
+- The simulator can act as the three floor Edges, publish normal or emergency scenarios, and show actuator behavior.
+- Raspberry Pi clients can publish their floor's readings using the same building and room IDs.
+- The system supports actuator commands and confirmations for devices such as sirens, ventilation, gas valves, and emergency exits. A local Edge failsafe can respond when backend commands are unavailable.
+- Node-RED is available for gateway and demonstration flows.
 
-| Service | URL | Status |
-| :--- | :--- | :--- |
-| **Front Office (Occupants)** | https://www.sbe-team.me | ![Status](https://img.shields.io/badge/status-online-success) |
-| **Back Office (Admins)** | https://admin.sbe-team.me | ![Status](https://img.shields.io/badge/status-online-success) |
-| **API Service** | https://api.sbe-team.me/api | ![Status](https://img.shields.io/badge/status-online-success) |
-| **IAM / OIDC Provider** | https://iam.sbe-team.me/iam | ![Status](https://img.shields.io/badge/status-online-success) |
-| **MQTT Broker (TLS)** | `mqtt.sbe-team.me:8883` | ![Status](https://img.shields.io/badge/status-online-success) |
+### Machine learning
 
-### Infrastructure Summary
-- **Cloud**: AWS EC2 (`13.62.97.65` Elastic IP)
-- **SSL/TLS Grade**: **A+** on Qualys SSL Labs (`www.sbe-team.me` & `admin.sbe-team.me`)
-- **Open Ports**: `80` (HTTP redirect), `443` (HTTPS), `8883` (MQTTS). Internal ports (`8080`, `9990`, `27017`, `1883`, `11434`) remain closed to the Internet.
+- The Python MLOps pipeline trains and versions a Random Forest model for continuous risk scores.
+- The cloud inference service subscribes to sensor readings and publishes RISK messages over MQTT.
+- An optional Raspberry Pi inference deployment is documented under iot/edge-pi.
+- A risk score is decision-support information. The assistant and UI must not turn a score into a safety classification without an approved threshold.
 
----
+### AI assistant and MCP
 
-## 📁 Project Structure
+- The Java API uses LangChain4j and an Ollama model. On the AWS instance, Ollama is installed as a native service; a Docker profile is also available for other setups. The deployment has used llama3.2:3b, and model and timeout settings are configurable.
+- When configured with MCP_SERVER_URL and MCP_AUTH_TOKEN, api.war connects to the MCP server at http://127.0.0.1:8765/mcp. If MCP is not configured or unavailable, the Java agent can use its local tools.
+- The Python MCP server reads MongoDB through a dedicated read-only account. It exposes:
+  - Tools: get_latest_readings, get_active_incidents, get_ml_risk_score.
+  - Resources for latest readings, active incidents, and latest risk scores.
+- MCP requires a bearer token. MongoDB credentials and the MCP token belong in server environment files, never in Git.
 
-```
+### MongoDB BI presentation
+
+JupyterLab is packaged with pandas, PyMongo, and plotting libraries. The notebooks in infra/jupyter/notebooks include:
+
+- 00-controle-connexion.ipynb — checks the read-only MongoDB connection and data collections.
+- 01-presentation-mongodb.ipynb — presents recent readings and RISK values, incidents, and the smoke-detection training dataset in tables and charts.
+
+The notebook collection snapshot includes smoke_detection_dataset (62,630 documents). Database contents can change after new measurements or data updates. MongoDB Compass can also be used through a private tunnel; MongoDB port 27017 must remain closed to the public Internet.
+
+## Technology stack
+
+| Area | Technologies |
+| --- | --- |
+| Applications | Angular 21, TypeScript, PWA service workers |
+| Middleware | Java 21, Jakarta EE, WildFly 42.0.1.Final, Maven |
+| Identity | OAuth 2.0, OpenID Connect, PKCE S256, RS256 |
+| Messaging | HiveMQ, MQTT, TLS, File RBAC |
+| Database | MongoDB 7 |
+| ML | Python, pandas, scikit-learn, MQTT inference |
+| AI | Ollama, LangChain4j, FastMCP |
+| BI | JupyterLab, pandas, PyMongo, matplotlib |
+| Deployment | AWS EC2, Docker Compose, GitHub Actions, self-hosted runner |
+
+## Repository layout
+
+~~~text
 SmartBuildingEmergency/
 ├── middleware/
-│   ├── api/                         # Core API WAR (buildings, sensors, incidents, AI, WS, Push)
-│   └── iam/                         # IAM WAR (OAuth2 PKCE, OIDC Discovery, JWKS, RS256)
+│   ├── core/                  # Shared domain, persistence, and security code
+│   ├── api/                   # REST API, WebSocket, push, and AI
+│   └── iam/                   # OAuth2/OIDC and authentication
 ├── frontends/
-│   ├── frontoffice/                 # Occupant Angular PWA
-│   └── backoffice/                  # Admin Angular PWA
+│   ├── frontoffice/           # Occupant PWA
+│   ├── backoffice/            # Administrator PWA
+│   └── tools/                 # Build and production checks
+├── iot/
+│   ├── simulator/             # Three-floor Edge and actuator simulator
+│   ├── mlops/                 # Training and cloud ML inference
+│   ├── edge-pi/               # Raspberry Pi ML inference
+│   ├── mcp/                   # Read-only MongoDB MCP server
+│   ├── llm/                   # Ollama checks
+│   └── esp32-node/            # ESP32 device project
 ├── infra/
-│   └── mqtt/                        # HiveMQ RBAC config, TLS certificates & tls-report scripts
-├── ml/                              # sbe-ml anomaly detection service & Ollama checks
-├── deploy/
-│   ├── ci/                          # build-artifacts.sh
-│   ├── server/                      # bootstrap.sh, install-wildfly.sh, install-runner.sh, deploy-app.sh, add-ssh-key.sh
-│   ├── wildfly-config/              # JBoss CLI scripts & *-prod.properties
-│   ├── audit_securite.py            # Automated HTTPS, HSTS, CAA & MQTT TLS audit
-│   ├── check_ports.py               # Public/internal port verification
-│   ├── CI-CD.md                     # CI/CD pipeline documentation
-│   └── README.md                    # Infrastructure & deployment guide
-├── .github/workflows/
-│   ├── tests.yml                    # Automated test suite
-│   └── deploy.yml                   # Build & deploy pipeline (sbe-server runner)
-├── pom.xml                          # Parent Maven POM
-├── CONTRIBUTING.md                  # Team & contribution guidelines
-└── README.md                        # This file
-```
+│   ├── mqtt/                  # Broker TLS, RBAC, and security tools
+│   └── jupyter/               # BI image and MongoDB notebooks
+├── nodered/                   # Node-RED gateway flows and runtime directory
+├── wot/                       # Web of Things descriptions and schemas
+├── deploy/                    # CI/CD, audits, deployment, and operations
+├── docs/                      # Architecture, handover, and demo material
+└── docker-compose*.yml        # Development, secure broker, and production config
+~~~
 
----
+## API overview
 
-## 📡 API Documentation
+All protected API routes require a valid Bearer JWT. The actual response and role permissions are defined by the API implementation.
 
-### IAM / OIDC Endpoints (`https://iam.sbe-team.me/iam/api/oauth2`)
+| Method | Route | Purpose |
+| --- | --- | --- |
+| GET | /api/buildings | List or inspect buildings |
+| GET | /api/buildings/{id}/rooms | Rooms in a building |
+| GET | /api/buildings/{id}/status | Building status |
+| GET | /api/sensors | Sensor inventory |
+| GET | /api/readings | Readings |
+| GET | /api/readings/latest | Latest readings |
+| GET | /api/incidents | Incident list |
+| PUT | /api/incidents/{id} | Update an incident |
+| GET / POST | /api/rooms/{roomId}/actuators | Read or command actuator state |
+| GET | /api/push/public-key | Public VAPID key |
+| POST | /api/push/subscriptions | Register a push subscription |
+| POST | /api/ai/ask | Ask the AI assistant |
+| POST | /api/ai/explain-incident | Request an incident explanation |
+| WS | /api/ws/events | Live event stream |
 
-| Method | Endpoint | Description | Auth |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/.well-known/openid-configuration` | OpenID Connect Discovery | Public |
-| `GET` | `/jwks` | RSA Public Keys (`RS256`) | Public |
-| `GET` | `/authorize` | OAuth2 Authorization (PKCE `S256`) | Public |
-| `POST` | `/token` | Token exchange (`code_verifier`) | Public |
-| `POST` | `/revoke` | Token revocation | Public |
+OIDC endpoints are served under /iam/api/oauth2: /.well-known/openid-configuration, /jwks, /authorize, /token, and /revoke. The browser applications use the OIDC flow with PKCE.
 
-### API Service Endpoints (`https://api.sbe-team.me/api`)
+## Security and network exposure
 
-| Method | Endpoint | Description | Auth |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/buildings` | List buildings | Bearer JWT (`401` if missing) |
-| `GET` | `/buildings/{id}/rooms` | List rooms in building | Bearer JWT |
-| `GET` | `/buildings/{id}/status` | Building emergency status | Bearer JWT |
-| `GET` | `/sensors` | List sensors | Bearer JWT |
-| `GET` | `/readings` | Sensor readings | Bearer JWT |
-| `GET` | `/incidents` | List incidents | Bearer JWT |
-| `PUT` | `/incidents/{id}` | Update incident status | Bearer JWT (Admin) |
-| `GET` | `/push/public-key` | VAPID Public Key for Web Push | Public |
-| `POST` | `/push/subscriptions` | Register PWA Push subscription | Bearer JWT |
-| `POST` | `/ai/explain-incident` | AI incident explanation | Bearer JWT |
-| `POST` | `/ai/ask` | Ask AI assistant | Bearer JWT |
-| `WS` | `/ws/events` | Real-time telemetry & alerts | WebSocket |
+- MQTT clients use TLS on port 8883 and are restricted by topic-level RBAC.
+- API and IAM access uses signed JWTs; private signing keys remain on the server.
+- MongoDB uses authentication and is bound to host loopback in production.
+- JupyterLab, Ollama, Node-RED, and MCP are bound to host loopback. Use a private tunnel for administration and BI access.
+- Production ingress is intended for HTTP/HTTPS (80/443) and MQTT TLS (8883). MongoDB 27017, Ollama 11434, MCP 8765, JupyterLab 8888, Node-RED 1880, and WildFly management ports must not be publicly reachable.
+- Keep .env files, passwords, access tokens, private keys, certificates, and generated database credentials out of Git.
 
----
+## Build and development
 
-## 🔐 Authentication & Authorization
+### Prerequisites
 
-The platform implements **OAuth 2.0 Authorization Code Flow with PKCE (`S256`)** and asymmetric **RS256** JWT signing:
+- JDK 21 and Maven.
+- Node.js 22 and npm.
+- Python 3.12 for IoT, ML, and MCP components.
+- Docker and Docker Compose for the local infrastructure.
 
-1. The Angular PWA generates a `code_verifier` and `code_challenge` (`SHA-256`) and redirects to `https://iam.sbe-team.me/iam/api/oauth2/authorize`.
-2. After login, the user is redirected back to `/callback` (`https://www.sbe-team.me/callback` or `https://admin.sbe-team.me/callback`) with an authorization `code`.
-3. The PWA exchanges `code` + `code_verifier` at `/token` for a signed `RS256` JWT.
-4. `api.war` validates incoming JWTs against `/jwks` and enforces role-based access (`ADMIN` vs `OCCUPANT`).
-5. **Production Key Management**: The RSA keystore (`/opt/sbe/secrets/oidc-keystore.p12`) is generated directly on the AWS server (`chmod 600`, owned by `wildfly`) and loaded via environment variables (`/opt/sbe/wildfly-app.env`). No private keys are stored in Git.
+### Verify the Java middleware
 
----
+From the repository root:
 
-## 🔌 IoT Integration & Edge
-
-- **Broker**: HiveMQ running in Docker, exposed exclusively over **TLS 8883** (`mqtt.sbe-team.me:8883`).
-- **Authentication & Isolation**: HiveMQ File RBAC gives each floor Edge its own account (`pi-etage-1/2/3`), limited to its own room (`building-1/101`, `201`, `301`), isolated from the backend (`sbe-backend`) and ML (`sbe-ml`) accounts.
-- **Edge Processing**: Raspberry Pi / Node-RED gateways pre-process sensor telemetry (`smartbuilding/#`) before forwarding to the broker.
-- **Edge ML (`sbe-ml-edge`)**: a Raspberry Pi receives the 3 floors' readings and publishes the ML risk score back to the broker (`iot/edge-pi/`).
-- **Simulator & actuators**: `iot/simulator/` plays the 3 Edge clients, runs scenario files dropped in a watched folder, and drives the relay (siren, ventilation) and servo (gas valve, emergency exit) actuators, with a live dashboard on `http://localhost:8090`. Demo runbooks: `docs/demo/`.
-
----
-
-## 🛡️ Security
-
-- ✅ **SSL Labs `A+` Rating** on both `www.sbe-team.me` and `admin.sbe-team.me`
-- ✅ **TLS 1.3** & **HSTS** (`Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`, sent by Undertow; preload-list submission pending, see `deploy/README.md`)
-- ✅ **DNS CAA Records** restricting certificate issuance to `letsencrypt.org`
-- ✅ **OAuth2 PKCE (`S256`) + RS256** asymmetric token verification
-- ✅ **401 Enforcement** on all protected REST endpoints
-- ✅ **Network Isolation**: WildFly binds only to `127.0.0.1:8080`; MongoDB binds to `127.0.0.1:27017`
-- ✅ **Private SSH Tunneling**: Per-person Ed25519 SSH keys (`add-ssh-key.sh`) & Tailscale access
-
----
-
-## 🚀 Deployment & CI/CD
-
-Automated builds and deployments are managed by GitHub Actions (`.github/workflows/deploy.yml`):
-
-1. **Build (`ubuntu-latest`)**:
-   - `mvn -B -ntp package` builds `api.war` and `iam.war` and runs JUnit tests.
-   - `deploy/ci/build-artifacts.sh` compiles both Angular PWAs (`frontoffice` and `backoffice`).
-2. **Deploy (`[self-hosted, sbe-server]`)**:
-   - Triggered on `main` when `SBE_DEPLOY_ENABLED == 'true'`.
-   - `deploy/server/deploy-app.sh` deploys the WARs into WildFly's scanner, updates PWAs, checks HTTP health, and **automatically rolls back** to the previous release on any failure.
-
-
-
----
-
-## 🧪 Testing
-
-### Automated tests (workflow « Tests », `.github/workflows/tests.yml`)
-
-Test files live on the **`tests`** branch only (supervisor's rule); the workflow takes the code of
-`main`, lays the `tests` branch on top, then runs Maven and pytest. To run the same thing locally:
-
-```bash
-# Java (JUnit 5), from the repository root
+~~~bash
 mvn -B -ntp -f middleware/pom.xml verify
+~~~
 
-# Python (pytest), with the tests of the "tests" branch laid on the code
-git worktree add ../sbe-tests tests            # once
-cp -r ../sbe-tests/{infra,iot,deploy} .        # or: git checkout tests -- infra/mqtt/tests iot/*/tests deploy/tests (then git reset)
-python -m pip install -r iot/mlops/requirements-docker.txt "pytest==9.2.0"
-python -m pytest -q infra/mqtt/tests iot/mlops/tests iot/llm/tests iot/simulator/tests deploy/tests
-```
+### Build or test a PWA
 
-`deploy/tests` (deploy-app.sh, rollback) only runs on Linux (bash, git, curl, flock); it is skipped on Windows.
+Run the commands in each app directory:
 
-### Production checks
+~~~bash
+cd frontends/frontoffice
+npm ci
+npm run build
+npm run test
+~~~
 
-```powershell
-# OIDC Discovery & JWKS
+Repeat in frontends/backoffice. Production build checks are available through frontends/tools/verify-build.mjs.
+
+### Simulator
+
+Install the simulator requirements, configure local MQTT credentials, and run a scenario:
+
+~~~bash
+cd iot/simulator
+python -m pip install -r requirements.txt
+python simulator.py --tls --scenario normal
+~~~
+
+Use --edges to simulate the three individual floor accounts. Use --scenario fire or --scenario gas-leak to run a demo scenario. See iot/simulator/README.md for account setup, options, and actuator behavior.
+
+### Python test suites
+
+The repository has two separate GitHub Actions workflows:
+
+- **Tests** runs Maven verification and Python tests. Python test files are maintained on the separate tests branch and overlaid onto main by that workflow.
+- **Livraison** builds the WARs and PWAs from main and deploys when SBE_DEPLOY_ENABLED is true. It is a separate workflow; the Python Tests workflow does not itself gate Livraison.
+
+See .github/workflows/tests.yml before trying to reproduce the full Python suite locally.
+
+## Deployment and operations
+
+The GitHub Actions workflow named Livraison builds both WARs and both PWAs. On main, it can deploy the artifact on the self-hosted sbe-server runner when the repository variable SBE_DEPLOY_ENABLED is true. The deployment script checks service health and restores the previous release if a deployment check fails.
+
+The deployment workflow and server procedures are documented in:
+
+- deploy/CI-CD.md — build, runner, deploy, rollback, and troubleshooting.
+- deploy/DOCKER-PROD.md — Docker services, profiles, Jupyter access, Ollama, and MCP.
+- deploy/README.md — server setup and operations.
+- docs/demo/ — multi-Edge and rollback demonstrations.
+
+Useful checks:
+
+~~~bash
+python deploy/check_ports.py sbe-team.me --expect-closed 1883 8000 8080 9990 27017 11434 8765 8888
+python deploy/audit_securite.py
+bash deploy/server/check-reboot.sh
+~~~
+
+These checks inspect the current deployment; they do not deploy code. Confirm the target and environment before running server-side maintenance commands.
+
+### Read-only production smoke checks
+
+From PowerShell, these requests check OIDC discovery, JWKS, protected API behavior, and the public push key:
+
+~~~powershell
 curl.exe -sS https://iam.sbe-team.me/iam/api/oauth2/.well-known/openid-configuration
 curl.exe -sS https://iam.sbe-team.me/iam/api/oauth2/jwks
-
-# Protected API check (must return 401 Unauthorized)
 curl.exe -i https://api.sbe-team.me/api/buildings
-curl.exe -i https://api.sbe-team.me/api/incidents
-
-# Public VAPID key check (must return 200 OK)
 curl.exe -i https://api.sbe-team.me/api/push/public-key
-```
+~~~
 
----
+Expected results: discovery and JWKS return JSON, the unauthenticated buildings request returns 401, and the public VAPID key returns 200. These commands do not modify production data.
+
+## Project documentation
+
+- docs/CONTRIBUTING.md — contribution workflow and project conventions.
+- docs/PASSATION_NESRINE_RIHEM_2026-12-19.md — handover notes.
+- docs/demo/DEMO-MULTI-EDGE.md — multi-floor sensor and actuator demo.
+- docs/demo/DEMO-ROLLBACK.md — release rollback demo.
+- infra/mqtt/README.md — MQTT credentials, TLS, and RBAC.
+- iot/mlops/README.md — training data, validation, model versions, and inference.
+- iot/edge-pi/README.md — Raspberry Pi ML inference.
+- iot/mcp/README.md — MCP tools, resources, and server configuration.
+- iot/simulator/README.md — simulator options and scenarios.
+- deploy/reports/ — saved security audit output, when present.
+
+## Team
+
+| Member | Main contribution |
+| --- | --- |
+| Inès Besbes | IoT Edge, Raspberry Pi, Node-RED, MQTT security, MLOps, AWS infrastructure, and CI/CD |
+| Nesrine Hamrouni | Java middleware, IAM/OIDC, AI assistant, Ollama, MCP, and MongoDB BI |
+| Rihem Ben Souissi | Front Office and Back Office PWAs, UX, OIDC client integration, and web push |
 
