@@ -2,6 +2,8 @@ import { Component, signal, computed, inject } from '@angular/core';
 import { BuildingService } from '../../core/services/building.service';
 import { AlertService } from '../../core/services/alert.service';
 import { BuildingView } from '../../core/models';
+import { ReadingService } from '../../core/services/reading.service';
+import { pickDefaultBuildingId } from '../../core/realtime/realtime-utils';
 
 @Component({
   selector: 'app-building-map',
@@ -11,6 +13,7 @@ import { BuildingView } from '../../core/models';
 export class BuildingMap {
   private readonly buildingService = inject(BuildingService);
   private readonly alertService = inject(AlertService);
+  private readonly readingService = inject(ReadingService);
 
   protected readonly buildings = this.buildingService.buildings;
   protected readonly alerts = this.alertService.alerts;
@@ -19,11 +22,18 @@ export class BuildingMap {
   protected readonly selectedFloorLevel = signal<number>(1);
   protected readonly selectedRoomId = signal<string | null>(null);
 
-  // Sans choix explicite (ou si l'identifiant n'existe pas dans les données réelles),
-  // le premier bâtiment / étage renvoyé par l'API est affiché.
+  // Sans choix explicite (ou si l'identifiant n'existe pas dans les données réelles) : le bâtiment qui reçoit
+  // les mesures les plus récentes, sinon le premier avec des salles (pickDefaultBuildingId), puis le premier.
+  protected readonly defaultBuildingId = computed(() => pickDefaultBuildingId(
+    this.buildings().map(b => ({ id: b.id, roomCount: b.floors.reduce((n, f) => n + (f.rooms?.length ?? 0), 0) })),
+    this.readingService.readings()
+  ));
+
   protected readonly selectedBuilding = computed<BuildingView | undefined>(() => {
     const list = this.buildings();
-    return list.find(b => b.id === this.selectedBuildingId()) ?? list[0];
+    return list.find(b => b.id === this.selectedBuildingId())
+      ?? list.find(b => b.id === this.defaultBuildingId())
+      ?? list[0];
   });
 
   protected readonly activeBuildingId = computed(() => this.selectedBuilding()?.id ?? null);

@@ -315,3 +315,23 @@ export function riskPercent(reading: { type?: string | null; value?: number | nu
   if (typeof v !== 'number' || !Number.isFinite(v)) return null;
   return Math.round(Math.min(1, Math.max(0, v)) * 100);
 }
+
+/**
+ * Bâtiment affiché par défaut (plan du bâtiment), tant que l'occupant n'en a pas choisi un : celui qui a reçu la
+ * mesure la plus récente, sinon le premier bâtiment possédant des salles, sinon le premier. Un compte encore
+ * rattaché à un ancien identifiant (bld-01, sans mesure) voit ainsi d'abord le bâtiment où les Edge publient.
+ */
+export function pickDefaultBuildingId(
+  buildings: ReadonlyArray<{ id: string; roomCount: number }>,
+  readings: ReadonlyArray<Pick<ReadingLike, 'buildingId' | 'timestamp'>>
+): string | null {
+  const known = new Set(buildings.map(b => b.id));
+  let latest: { id: string; at: number } | null = null;
+  for (const r of readings) {
+    if (r.buildingId && known.has(r.buildingId) && Number.isFinite(r.timestamp) && (!latest || r.timestamp > latest.at)) {
+      latest = { id: r.buildingId, at: r.timestamp };
+    }
+  }
+  if (latest) return latest.id;
+  return (buildings.find(b => b.roomCount > 0) ?? buildings[0])?.id ?? null;
+}

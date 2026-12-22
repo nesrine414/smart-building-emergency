@@ -578,3 +578,12 @@ test('score RISK : pourcentage arrondi, borné à 0-100, null pour les autres me
 test('score RISK élevé : jamais une alerte de seuil', () => {
   assert.equal(isAlertForRisk({ type: 'RISK', value: 0.95 }), false);
 });
+
+// ---- Bâtiment par défaut du plan (compte encore rattaché à un ancien identifiant) ----
+import { pickDefaultBuildingId as pickDefaultFo } from '../src/app/core/realtime/realtime-utils.ts';
+
+test('plan : bâtiment de la mesure la plus récente, avant un ancien bâtiment sans mesure', () => {
+  const buildings = [{ id: 'bld-01', roomCount: 4 }, { id: 'building-1', roomCount: 3 }];
+  assert.equal(pickDefaultFo(buildings, [{ buildingId: 'building-1', timestamp: 5_000 }]), 'building-1');
+  assert.equal(pickDefaultFo(buildings, []), 'bld-01', 'sans mesure : premier bâtiment avec des salles');
+});
