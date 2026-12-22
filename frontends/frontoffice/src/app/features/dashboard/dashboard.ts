@@ -14,7 +14,8 @@ import {
   filterReadings,
   isStale,
   readingAgeMs,
-  readingKey
+  readingKey,
+  riskPercent
 } from '../../core/realtime/realtime-utils';
 
 
@@ -54,6 +55,7 @@ export class Dashboard {
   protected readonly latestReadings = this.readingService.latestReadings;
   protected readonly readingKey = readingKey;
   protected readonly edgeLabel = edgeLabel;
+  protected readonly riskPercent = riskPercent;
   protected readonly UNKNOWN_EDGE_FILTER = UNKNOWN_EDGE_FILTER;
 
   // Filtres des mesures : Edge, bâtiment, salle, capteur ('' = tous).

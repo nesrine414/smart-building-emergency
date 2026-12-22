@@ -142,10 +142,22 @@
             {{ readingLocation(reading) }}
           </div>
 
-          <div class="reading-value">
-            {{ reading.value }}
-            <span class="reading-unit">{{ reading.unit }}</span>
-          </div>
+          @let risk = riskPercent(reading);
+          @if (risk !== null) {
+            <!-- Score ML (0-100 %) : aide à la décision, affichée comme un indicateur, jamais comme une alerte. -->
+            <div class="reading-value">
+              {{ risk }}<span class="reading-unit"> % (score ML)</span>
+            </div>
+            <div class="risk-gauge" role="meter" aria-label="Score de risque ML" aria-valuemin="0"
+                 aria-valuemax="100" [attr.aria-valuenow]="risk">
+              <span [style.width.%]="risk"></span>
+            </div>
+          } @else {
+            <div class="reading-value">
+              {{ reading.value }}
+              <span class="reading-unit">{{ reading.unit }}</span>
+            </div>
+          }
 
           <div class="reading-age" [attr.title]="reading.timestamp | date:'medium'">
             <time [attr.datetime]="reading.timestamp | date:'yyyy-MM-ddTHH:mm:ssZZZZZ'">

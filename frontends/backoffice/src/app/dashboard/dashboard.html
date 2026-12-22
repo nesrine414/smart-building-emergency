@@ -698,9 +698,17 @@
                   </td>
 
                   <td>
-                    <strong [class.gas-alert]="isReadingAlert(reading)">
-                      {{ reading.value }} {{ reading.unit }}
-                    </strong>
+                    @let risk = riskPercent(reading);
+                    @if (risk !== null) {
+                      <!-- Score ML (0-100 %) : indicateur, jamais une alerte. -->
+                      <strong>{{ risk }} %</strong>
+                      <span class="risk-gauge" role="meter" aria-label="Score de risque ML" aria-valuemin="0"
+                            aria-valuemax="100" [attr.aria-valuenow]="risk"><span [style.width.%]="risk"></span></span>
+                    } @else {
+                      <strong [class.gas-alert]="isReadingAlert(reading)">
+                        {{ reading.value }} {{ reading.unit }}
+                      </strong>
+                    }
                   </td>
 
                   <td>

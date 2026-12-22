@@ -324,3 +324,15 @@ export function pickDefaultBuildingId(
   if (latest) return latest.id;
   return (buildings.find(b => b.roomCount > 0) ?? buildings[0])?.id ?? null;
 }
+
+/**
+ * Score de risque ML (type RISK, publié par sbe-ml entre 0 et 1) en pourcentage entier de 0 à 100, ou null
+ * pour une autre mesure ou une valeur invalide. Le score est une aide à la décision : il s'affiche comme un
+ * indicateur à côté de la salle, jamais comme une alerte (les alertes restent fondées sur les seuils).
+ */
+export function riskPercent(reading: { type?: string | null; value?: number | null }): number | null {
+  if ((reading.type ?? '').toUpperCase() !== 'RISK') return null;
+  const v = reading.value;
+  if (typeof v !== 'number' || !Number.isFinite(v)) return null;
+  return Math.round(Math.min(1, Math.max(0, v)) * 100);
+}

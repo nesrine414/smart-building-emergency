@@ -37,7 +37,8 @@ import {
   mergeHistory as mergeReadingHistory,
   readingKey,
   isAlertReading,
-  pickDefaultBuildingId
+  pickDefaultBuildingId,
+  riskPercent
 } from '../core/realtime/realtime-utils';
 
 /** Taille de l'historique affiché (identique à GET /api/readings?limit=50). */
@@ -665,6 +666,9 @@ export class Dashboard implements AfterViewInit, OnDestroy {
   // ==============================
 
   /** Mesure au-delà du seuil du moteur de détection (GAS > 1000 ppm, SMOKE > 300 ppm, TEMPERATURE > 45 °C). */
+  /** Score ML en % (0-100), affiché comme indicateur et jamais comme alerte. */
+  readonly riskPercent = riskPercent;
+
   isReadingAlert(reading: SensorReading): boolean {
     return isAlertReading(reading);
   }

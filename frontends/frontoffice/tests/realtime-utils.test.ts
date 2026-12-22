@@ -561,3 +561,20 @@ test('seuils d’alerte par mesure = moteur de détection (GAS > 1000, SMOKE > 3
   assert.equal(isAlertReading({ type: 'GAS', value: null }), false);
   assert.deepEqual(READING_ALERT_THRESHOLDS, { GAS: 1000, SMOKE: 300, TEMPERATURE: 45 });
 });
+
+// ---- Score de risque ML affiché de 0 à 100 % (plan de l'étape 4), jamais comme une alerte ----
+import { riskPercent, isAlertReading as isAlertForRisk } from '../src/app/core/realtime/realtime-utils.ts';
+
+test('score RISK : pourcentage arrondi, borné à 0-100, null pour les autres mesures', () => {
+  assert.equal(riskPercent({ type: 'RISK', value: 0.216 }), 22);
+  assert.equal(riskPercent({ type: 'risk', value: 0.7 }), 70);
+  assert.equal(riskPercent({ type: 'RISK', value: 1.4 }), 100);
+  assert.equal(riskPercent({ type: 'RISK', value: -0.2 }), 0);
+  assert.equal(riskPercent({ type: 'RISK', value: 0 }), 0, 'score nul : 0 %, affiché comme score (et non null)');
+  assert.equal(riskPercent({ type: 'RISK', value: Number.NaN }), null);
+  assert.equal(riskPercent({ type: 'GAS', value: 0.5 }), null);
+});
+
+test('score RISK élevé : jamais une alerte de seuil', () => {
+  assert.equal(isAlertForRisk({ type: 'RISK', value: 0.95 }), false);
+});
