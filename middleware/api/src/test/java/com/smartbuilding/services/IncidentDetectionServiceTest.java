@@ -47,8 +47,11 @@ import org.junit.jupiter.api.Test;
  */
 class IncidentDetectionServiceTest {
 
+    // 102 : salle voisine de 101 sur le MÊME étage, propre à ce test (les salles touchées par un incident sont
+    // celles de l'étage d'origine, IncidentAdvisor.affectedRoomIds) ; 201 est à l'étage 2.
     private static final Map<String, Room> ROOMS = Map.of(
             "101", new Room("101", "building-1", "101", 1, 0, 0, 10, 10, "exit-1"),
+            "102", new Room("102", "building-1", "102", 1, 10, 0, 10, 10, "exit-1"),
             "201", new Room("201", "building-1", "201", 2, 10, 0, 10, 10, "exit-1"));
 
     private MongoClient client;
@@ -142,7 +145,7 @@ class IncidentDetectionServiceTest {
         assertEquals(1, incidentsOf("101", Detection.FIRE));
         Incident stored = incidents.findById(reported.getId()).orElseThrow();
         assertEquals("fire-101", stored.getSensorId());
-        assertEquals(List.of("101", "201"), stored.getAffectedRoomIds());
+        assertEquals(List.of("101", "102"), stored.getAffectedRoomIds(), "salle d'origine puis voisine du même étage");
 
         detection.openOrUpdate(reading("101", Detection.FIRE, "MEDIUM", false));
         assertEquals(1, detected.fired.size());

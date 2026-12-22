@@ -88,7 +88,7 @@ check('REST GET /api/readings?limit=200 (ADMIN, historique)', history.status ===
   && history.body.some((r) => wanted.has(key(r))), `HTTP ${history.status}, ${history.body.length} mesures`);
 const rooms = await get('/buildings/building-1/rooms', admin.token);
 const roomIds = (rooms.body || []).map((r) => r.id).sort();
-check('REST GET /api/buildings/building-1/rooms', ['101', '102', '201'].every((r) => roomIds.includes(r)),
+check('REST GET /api/buildings/building-1/rooms', ['101', '201', '301'].every((r) => roomIds.includes(r)),
   roomIds.join(', '));
 
 // ---------- Périmètre de bâtiments (serveur réel) ----------
@@ -153,8 +153,11 @@ const wsIncidents = events.filter((e) => e.at >= fireStart && e.msg.kind === 'in
   .map((e) => e.msg.data).filter((i) => i.roomId === '101');
 check('WebSocket : événements « incident » 101', wsIncidents.length >= 1,
   `${wsIncidents.length} événement(s), types ${[...new Set(wsIncidents.map((i) => i.type))].join(',')}`);
-check('Actionneurs : commandes reçues par l’équipement simulé', /Salle 101 : sirène ON/.test(simLog)
-  && /Salle 101 : issue de secours OPEN/.test(simLog), 'sirène ON, issue de secours OPEN');
+// Deux formats du simulateur : ancien (« Salle 101 : sirène ON ») ; multi-Edge (ligne d'état de building-1/101 :
+// relais K1 = sirène ON et servo S2 = issue de secours OPEN).
+const actuated101 = (/Salle 101 : sirène ON/.test(simLog) && /Salle 101 : issue de secours OPEN/.test(simLog))
+  || /building-1\/101 .*K1=ON .*S2=OPEN/.test(simLog);
+check('Actionneurs : commandes reçues par l’équipement simulé', actuated101, 'sirène ON (K1), issue de secours OPEN (S2)');
 const wsFireReadings = events.filter((e) => e.at >= fireStart && e.msg.kind === 'reading'
   && e.msg.data.roomId === '101').length;
 check('WebSocket : mesures temps réel du scénario', wsFireReadings >= 35, `${wsFireReadings} événements 101`);

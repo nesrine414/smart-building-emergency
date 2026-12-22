@@ -31,8 +31,8 @@ def main():
     base = int(sys.argv[1])
     fixtures = [
         ("smartbuilding/building-1/101/GAS", {"sensorId": "gas-101", "type": "GAS", "value": 111.1, "unit": "ppm"}),
-        ("smartbuilding/building-1/102/TEMPERATURE",
-         {"sensorId": "temp-102", "type": "TEMPERATURE", "value": 22.2, "unit": "C"}),
+        ("smartbuilding/building-1/301/TEMPERATURE",
+         {"sensorId": "temp-301", "type": "TEMPERATURE", "value": 22.2, "unit": "C"}),
         ("smartbuilding/building-1/201/SMOKE", {"sensorId": "smoke-201", "type": "SMOKE", "value": 33.3, "unit": "ppm"}),
     ]
     client = mqtt.Client(CallbackAPIVersion.VERSION2, client_id=f"e2e-fixtures-{base}", protocol=mqtt.MQTTv5)
