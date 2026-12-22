@@ -1,11 +1,11 @@
-﻿<section class="ai-section" id="ai-assistant">
+<section class="ai-section" id="ai-assistant">
   <div class="ai-heading">
     <div>
-      <span class="ai-eyebrow">LOCAL AI ASSISTANT</span>
+      <span class="ai-eyebrow">AI ASSISTANT</span>
       <h2>Assistant IA d'urgence</h2>
       <p>Posez une question sur la sécurité du bâtiment ou demandez une analyse d'incident.</p>
     </div>
-    <span class="ai-local-badge">Ollama · Local</span>
+    <span class="ai-local-badge">Ollama · serveur AWS</span>
   </div>
 
   <div class="ai-grid">
@@ -48,7 +48,7 @@
           </div>
         }
 
-        @for (message of messages; track message.interactionId) {
+        @for (message of messages; track $index) {
           <article class="chat-message">
             <div class="question-bubble">
               <strong>Votre demande</strong>
@@ -57,22 +57,14 @@
 
             <div class="answer-bubble">
               <strong>Réponse de l'assistant</strong>
-              <p class="answer-text">{{ message.answer }}</p>
+              <p class="answer-text" [class.answer-empty]="message.empty">{{ message.answer }}</p>
 
               <div class="answer-metadata">
-                <span>Modèle : {{ message.model }}</span>
+                <span>Source : {{ message.source }}</span>
                 <span>Latence : {{ message.latencyMs }} ms</span>
               </div>
 
-              @if (message.toolsUsed.length > 0) {
-                <div class="tools-used">
-                  <strong>Outils utilisés :</strong>
-                  @for (tool of message.toolsUsed; track $index) {
-                    <span>{{ tool }}</span>
-                  }
-                </div>
-              }
-
+              @if (message.interactionId) {
               <div class="feedback-area">
                 <strong>Cette réponse vous a-t-elle aidé ?</strong>
 
@@ -107,10 +99,22 @@
                   </small>
                 }
               </div>
+              }
             </div>
           </article>
         }
       </div>
+
+      @if (sending) {
+        <div class="ai-thinking" role="status" aria-live="polite">
+          <span class="ai-spinner" aria-hidden="true"></span>
+          <div>
+            <strong>{{ pendingPrompt }}</strong>
+            <p>{{ thinking }}</p>
+          </div>
+          <button type="button" class="secondary-button" (click)="cancel()">Annuler</button>
+        </div>
+      }
 
       @if (errorMessage) {
         <div class="ai-error" role="alert">
@@ -125,8 +129,14 @@
           type="text"
           [(ngModel)]="roomId"
           name="roomId"
-          placeholder="Exemple : ROOM-101"
+          placeholder="Exemple : 101 (salles 101, 201, 301)"
         />
+
+        <div class="quick-questions" aria-label="Questions de démonstration">
+          @for (quick of quickQuestions; track quick) {
+            <button type="button" (click)="askQuick(quick)" [disabled]="sending">{{ quick }}</button>
+          }
+        </div>
 
         <label for="aiQuestion">Votre question</label>
         <textarea

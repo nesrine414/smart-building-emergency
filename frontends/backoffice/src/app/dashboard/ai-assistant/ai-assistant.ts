@@ -1,7 +1,16 @@
-﻿import { Component, Input, OnInit, inject } from '@angular/core';
+import { Component, Input, OnDestroy, OnInit, inject } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Observable } from 'rxjs';
+import { Observable, Subscription } from 'rxjs';
+
+import {
+  EMPTY_ANSWER_MESSAGE,
+  answerText,
+  describeAiError,
+  describeAiSource,
+  thinkingMessage,
+  toolsOf
+} from '../../core/ai/ai-utils';
 
 import { Incident } from '../../models/incident.model';
 import {
@@ -22,6 +31,10 @@ interface AiMessage {
   vote: string | null;
   feedbackSending: boolean;
   feedbackMessage: string;
+  /** Provenance lisible : données vérifiées MongoDB, modèle LLM et outils (MCP ou Java). */
+  source: string;
+  /** Réponse vide renvoyée par le backend (affichée comme telle, jamais complétée). */
+  empty: boolean;
 }
 
 @Component({
@@ -31,7 +44,7 @@ interface AiMessage {
   templateUrl: './ai-assistant.html',
   styleUrl: './ai-assistant.scss'
 })
-export class AiAssistantComponent implements OnInit {
+export class AiAssistantComponent implements OnInit, OnDestroy {
   @Input() incidents: Incident[] = [];
 
   private readonly aiService = inject(AiService);
@@ -44,6 +57,12 @@ export class AiAssistantComponent implements OnInit {
 
   sending = false;
   errorMessage = '';
+  /** Question en cours et message d'attente (« L'IA réfléchit… N s »). */
+  pendingPrompt = '';
+  thinking = '';
+
+  private pending?: Subscription;
+  private ticker?: ReturnType<typeof setInterval>;
 
   stats: AiStats | null = null;
   interactions: AiInteraction[] = [];
@@ -52,6 +71,47 @@ export class AiAssistantComponent implements OnInit {
 
   ngOnInit(): void {
     this.refreshMonitoring();
+  }
+
+  ngOnDestroy(): void {
+    this.cancel();
+  }
+
+  /** Abandonne la question en cours (la page reste utilisable pendant l'attente). */
+  cancel(): void {
+    if (!this.pending || this.pending.closed) {
+      return;
+    }
+    this.pending.unsubscribe();
+    this.finishRequest();
+    this.errorMessage = 'Question annulée.';
+  }
+
+  private finishRequest(): void {
+    this.pending = undefined;
+    this.sending = false;
+    this.pendingPrompt = '';
+    this.thinking = '';
+    if (this.ticker) {
+      clearInterval(this.ticker);
+      this.ticker = undefined;
+    }
+  }
+
+  /** Questions de démonstration (feuille de route) ; « Pourquoi cet incident ? » passe par « Expliquer ». */
+  readonly quickQuestions = [
+    'Quel est l’état de l’étage 2 ?',
+    'Quelles sont les dernières mesures de la salle 101 ?',
+    'Quel est le score de risque de la salle 201 ?',
+    'Quels capteurs présentent un niveau de risque élevé ?'
+  ];
+
+  askQuick(question: string): void {
+    if (this.sending) {
+      return;
+    }
+    this.question = question;
+    this.ask();
   }
 
   ask(): void {
@@ -101,42 +161,42 @@ export class AiAssistantComponent implements OnInit {
   ): void {
     this.sending = true;
     this.errorMessage = '';
+    this.pendingPrompt = prompt;
+    const started = Date.now();
+    this.thinking = thinkingMessage(0);
+    this.ticker = setInterval(() => {
+      this.thinking = thinkingMessage(Date.now() - started);
+    }, 1000);
 
-    request.subscribe({
+    this.pending = request.subscribe({
       next: response => {
+        const answer = answerText(response);
         this.messages = [
           ...this.messages,
           {
-            interactionId: response.interactionId,
+            interactionId: response?.interactionId ?? '',
             question: prompt,
-            answer: response.answer ?? '',
-            toolsUsed: response.toolsUsed ?? [],
-            model: response.model ?? 'Ollama',
-            latencyMs: response.latencyMs ?? 0,
+            answer: answer ?? EMPTY_ANSWER_MESSAGE,
+            toolsUsed: toolsOf(response),
+            model: typeof response?.model === 'string' ? response.model : '',
+            latencyMs: response?.latencyMs ?? 0,
             comment: '',
             vote: null,
             feedbackSending: false,
-            feedbackMessage: ''
+            feedbackMessage: '',
+            source: describeAiSource(response),
+            empty: answer === null
           }
         ];
 
         onSuccess?.();
+        this.refreshMonitoring();
       },
       error: error => {
-        const detail =
-          error?.error?.error ??
-          error?.error?.message ??
-          error?.message;
-
-        this.errorMessage = detail
-          ? String(detail)
-          : 'Le service IA est momentanément indisponible.';
+        this.finishRequest();
+        this.errorMessage = describeAiError(error);
       },
-      complete: () => {
-        this.sending = false;
-      }
-    }).add(() => {
-      this.sending = false;
+      complete: () => this.finishRequest()
     });
   }
 

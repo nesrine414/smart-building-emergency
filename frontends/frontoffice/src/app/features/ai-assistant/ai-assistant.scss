@@ -852,3 +852,24 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+
+.incident-explain {
+  margin-top: 16px;
+}
+
+.typing-cancel {
+  margin-left: 12px;
+  padding: 4px 10px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.8rem;
+}
+
+.msg-empty {
+  font-style: italic;
+  opacity: 0.85;
+}

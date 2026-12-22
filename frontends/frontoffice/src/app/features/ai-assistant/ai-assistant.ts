@@ -1,17 +1,30 @@
 import {
   Component,
   ElementRef,
+  OnDestroy,
+  computed,
   PLATFORM_ID,
   inject,
   signal,
   viewChild
 } from '@angular/core';
 import { isPlatformBrowser, DatePipe } from '@angular/common';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
+import { HttpClient } from '@angular/common/http';
+import { Observable, Subscription, firstValueFrom, timeout } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../core/auth/auth.service';
 import { environment } from '../../../environments/environment';
+import { IncidentService } from '../../core/services/incident.service';
+import { Incident } from '../../core/models';
+import {
+  AI_TIMEOUT_MS,
+  EMPTY_ANSWER_MESSAGE,
+  answerText,
+  describeAiError,
+  describeAiSource,
+  thinkingMessage,
+  toolsOf
+} from '../../core/ai/ai-utils';
 
 type FeedbackVote = 'UP' | 'DOWN';
 
@@ -28,6 +41,9 @@ interface ChatMessage {
   feedbackChoice?: FeedbackVote;
   feedbackComment?: string;
   feedbackError?: string;
+  /** Provenance lisible : données vérifiées MongoDB, modèle LLM et outils (MCP ou Java). */
+  source?: string;
+  empty?: boolean;
 }
 
 interface AiAskResponse {
@@ -48,21 +64,27 @@ interface FeedbackRequest {
   comment?: string;
 }
 
-interface ApiErrorBody {
-  error?: string;
-  message?: string;
-}
-
 @Component({
   selector: 'app-ai-assistant',
   imports: [FormsModule, DatePipe],
   templateUrl: './ai-assistant.html',
   styleUrl: './ai-assistant.scss'
 })
-export class AiAssistant {
+export class AiAssistant implements OnDestroy {
   private readonly authService = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly platformId = inject(PLATFORM_ID);
+  private readonly incidentService = inject(IncidentService);
+
+  /** Incidents non résolus du périmètre de l'occupant (filtrés par le backend). */
+  protected readonly openIncidents = computed(() =>
+    this.incidentService.incidents().filter(incident => incident.status !== 'RESOLVED')
+  );
+
+  /** Message d'attente (« L'IA réfléchit… N s ») et requête en cours, annulable. */
+  protected readonly thinking = signal('');
+  private pending?: Subscription;
+  private ticker?: ReturnType<typeof setInterval>;
 
   private readonly chatContainer = viewChild<ElementRef>('chatContainer');
 
@@ -76,6 +98,18 @@ export class AiAssistant {
   );
 
   protected readonly quickActions = [
+    {
+      label: 'État de l’étage 2',
+      prompt: 'Quel est l’état de l’étage 2 ?'
+    },
+    {
+      label: 'Mesures salle 101',
+      prompt: 'Quelles sont les dernières mesures de la salle 101 ?'
+    },
+    {
+      label: 'Capteurs à risque',
+      prompt: 'Quels capteurs présentent un niveau de risque élevé ?'
+    },
     {
       label: 'État de sécurité',
       prompt: 'Quel est l’état de sécurité actuel de mon bâtiment ?'
@@ -129,80 +163,118 @@ export class AiAssistant {
     }
   }
 
-  async sendMessage(): Promise<void> {
+  sendMessage(): void {
     const question = this.userInput().trim();
 
     if (!question || this.isTyping()) {
       return;
     }
 
-    const userMessage: ChatMessage = {
-      id: 'msg-' + Date.now(),
-      role: 'user',
-      content: question,
-      timestamp: new Date()
-    };
-
-    this.messages.update(items => [...items, userMessage]);
+    this.addUserMessage(question);
     this.userInput.set('');
-    this.isTyping.set(true);
-    this.scrollToBottom();
 
     if (!this.authService.getToken()) {
       this.addAssistantMessage(
         'Votre session a expiré ou vous n’êtes pas connecté. Veuillez vous reconnecter.'
       );
-      this.isTyping.set(false);
       return;
     }
 
-    try {
-      // La salle provient uniquement du profil enregistré.
-      const roomId = this.readPreferredRoom();
+    // La salle provient uniquement du profil enregistré.
+    const roomId = this.readPreferredRoom();
+    this.currentRoomId.set(roomId);
 
-      this.currentRoomId.set(roomId);
-
-      const payload: { question: string; roomId?: string } = {
-        question
-      };
-
-      if (roomId) {
-        payload.roomId = roomId;
-      }
-
-      // AuthInterceptor ajoute automatiquement le JWT.
-      const response = await firstValueFrom(
-        this.http.post<AiAskResponse>(
-          `${environment.apiUrl}/ai/ask`,
-          payload
-        )
-      );
-
-      const answer =
-        typeof response?.answer === 'string' && response.answer.trim()
-          ? response.answer
-          : 'Le service IA n’a fourni aucune réponse exploitable.';
-
-      const aiMessage: ChatMessage = {
-        id: 'msg-' + Date.now(),
-        role: 'assistant',
-        content: answer,
-        timestamp: new Date(),
-        interactionId: response.interactionId,
-        toolsUsed: Array.isArray(response.toolsUsed)
-          ? response.toolsUsed
-          : [],
-        latencyMs: response.latencyMs,
-        model: response.model
-      };
-
-      this.messages.update(items => [...items, aiMessage]);
-    } catch (error: unknown) {
-      this.addAssistantMessage(this.getErrorMessage(error));
-    } finally {
-      this.isTyping.set(false);
-      this.scrollToBottom();
+    const payload: { question: string; roomId?: string } = { question };
+    if (roomId) {
+      payload.roomId = roomId;
     }
+
+    // AuthInterceptor ajoute automatiquement le JWT.
+    this.run(this.http.post<AiAskResponse>(`${environment.apiUrl}/ai/ask`, payload));
+  }
+
+  /** « Pourquoi cet incident ? » : POST /api/ai/explain-incident (incident du périmètre de l'occupant). */
+  explainIncident(incident: Incident): void {
+    if (this.isTyping()) {
+      return;
+    }
+
+    this.addUserMessage(
+      `Pourquoi cet incident ? (${incident.type}, salle ${incident.roomId ?? '?'})`
+    );
+    this.run(
+      this.http.post<AiAskResponse>(`${environment.apiUrl}/ai/explain-incident`, {
+        incidentId: incident.id
+      })
+    );
+  }
+
+  /** Abandonne la question en cours ; le reste de l'application reste utilisable pendant l'attente. */
+  cancel(): void {
+    if (!this.pending || this.pending.closed) {
+      return;
+    }
+    this.pending.unsubscribe();
+    this.finish();
+    this.addAssistantMessage('Question annulée.');
+  }
+
+  ngOnDestroy(): void {
+    this.pending?.unsubscribe();
+    this.finish();
+  }
+
+  private run(request: Observable<AiAskResponse>): void {
+    this.isTyping.set(true);
+    const started = Date.now();
+    this.thinking.set(thinkingMessage(0));
+    this.ticker = setInterval(() => this.thinking.set(thinkingMessage(Date.now() - started)), 1000);
+    this.scrollToBottom();
+
+    this.pending = request.pipe(timeout({ first: AI_TIMEOUT_MS })).subscribe({
+      next: response => {
+        const answer = answerText(response);
+        this.messages.update(items => [
+          ...items,
+          {
+            id: 'msg-' + Date.now(),
+            role: 'assistant',
+            content: answer ?? EMPTY_ANSWER_MESSAGE,
+            empty: answer === null,
+            timestamp: new Date(),
+            interactionId: response?.interactionId,
+            toolsUsed: toolsOf(response),
+            latencyMs: response?.latencyMs,
+            model: response?.model,
+            source: describeAiSource(response)
+          }
+        ]);
+      },
+      error: (error: unknown) => {
+        this.finish();
+        this.addAssistantMessage(describeAiError(error));
+      },
+      complete: () => this.finish()
+    });
+  }
+
+  private finish(): void {
+    this.pending = undefined;
+    this.isTyping.set(false);
+    this.thinking.set('');
+    if (this.ticker) {
+      clearInterval(this.ticker);
+      this.ticker = undefined;
+    }
+    this.scrollToBottom();
+  }
+
+  private addUserMessage(content: string): void {
+    this.messages.update(items => [
+      ...items,
+      { id: 'msg-' + Date.now() + '-u', role: 'user', content, timestamp: new Date() }
+    ]);
+    this.scrollToBottom();
   }
 
   sendQuickAction(prompt: string): void {
@@ -289,29 +361,7 @@ export class AiAssistant {
   }
 
   private getErrorMessage(error: unknown): string {
-    if (error instanceof HttpErrorResponse) {
-      if (error.status === 0) {
-        return 'Impossible de joindre le service IA. Vérifiez que le backend est démarré et que la connexion HTTPS/CORS est autorisée.';
-      }
-
-      if (error.status === 401) {
-        return 'Votre session a expiré. Veuillez vous reconnecter.';
-      }
-
-      const body = error.error as ApiErrorBody | null;
-
-      if (typeof body?.error === 'string' && body.error.trim()) {
-        return `Service IA indisponible : ${body.error}`;
-      }
-
-      if (typeof body?.message === 'string' && body.message.trim()) {
-        return `Service IA indisponible : ${body.message}`;
-      }
-
-      return `Le service IA a renvoyé une erreur HTTP ${error.status}.`;
-    }
-
-    return 'Une erreur inattendue est survenue lors de la communication avec le service IA.';
+    return describeAiError(error);
   }
 
   private scrollToBottom(): void {

@@ -1,4 +1,4 @@
-﻿:host {
+:host {
   display: block;
   margin: 32px 0;
   color: #e2e8f0;
@@ -389,5 +389,75 @@ button:disabled {
 
   .answer-bubble {
     margin-right: 0;
+  }
+}
+
+
+/* Attente de la réponse du LLM : la page reste utilisable, la question peut être annulée. */
+.ai-thinking {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #eef4ff;
+  color: #1e3a8a;
+
+  p {
+    margin: 2px 0 0;
+  }
+
+  button {
+    margin-left: auto;
+  }
+}
+
+.ai-spinner {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  border: 3px solid #bfdbfe;
+  border-top-color: #1d4ed8;
+  border-radius: 50%;
+  animation: ai-spin 0.9s linear infinite;
+}
+
+@keyframes ai-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-spinner {
+    animation: none;
+  }
+}
+
+.answer-empty {
+  font-style: italic;
+  color: #92400e;
+}
+
+.quick-questions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+
+  button {
+    padding: 6px 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    background: #fff;
+    color: #1e293b;
+    cursor: pointer;
+    font-size: 0.85rem;
+  }
+
+  button:disabled {
+    opacity: 0.6;
+    cursor: default;
   }
 }

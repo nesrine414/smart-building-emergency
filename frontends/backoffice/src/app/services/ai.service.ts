@@ -1,6 +1,7 @@
-﻿import { Injectable, inject } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, timeout } from 'rxjs';
+import { AI_TIMEOUT_MS } from '../core/ai/ai-utils';
 import { environment } from '../../environments/environment';
 
 export interface AiResponse {
@@ -55,14 +56,15 @@ export class AiService {
       body.roomId = roomId;
     }
 
-    return this.http.post<AiResponse>(`${this.url}/ask`, body);
+    // Délai maximal côté navigateur (Ollama peut mettre jusqu'à une minute sur AWS).
+    return this.http.post<AiResponse>(`${this.url}/ask`, body).pipe(timeout({ first: AI_TIMEOUT_MS }));
   }
 
   explainIncident(incidentId: string): Observable<AiResponse> {
     return this.http.post<AiResponse>(
       `${this.url}/explain-incident`,
       { incidentId }
-    );
+    ).pipe(timeout({ first: AI_TIMEOUT_MS }));
   }
 
   submitFeedback(
