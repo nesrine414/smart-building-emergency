@@ -4,3 +4,6 @@ node_modules/
 .sessions.json
 flows_cred.json
 *.backup
+# Générés par Node-RED (registre des nœuds et préférences de l'éditeur).
+.config.nodes.json
+.config.users.json
