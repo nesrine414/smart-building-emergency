@@ -265,6 +265,35 @@ export class PushNotificationService {
     }
   }
 
+  /**
+   * Notification de DÉMONSTRATION (POST /api/push/test) : envoyée par le backend, via VAPID et le service Push
+   * du navigateur, au seul abonnement de ce navigateur. Aucun incident n'est créé.
+   */
+  async sendTest(): Promise<void> {
+    this.errorMessage.set(null);
+    this.successMessage.set(null);
+    this.isBusy.set(true);
+
+    try {
+      const subscription = await firstValueFrom(this.swPush.subscription.pipe(take(1)));
+      if (!subscription) {
+        this.errorMessage.set('Aucun abonnement Push sur ce navigateur : activez d’abord les notifications.');
+        return;
+      }
+      await firstValueFrom(this.http.post(`${this.pushUrl}/test`, { endpoint: subscription.endpoint }));
+      this.successMessage.set('Notification de test envoyée par le serveur : elle doit s’afficher dans quelques secondes.');
+    } catch (error: unknown) {
+      const status = error instanceof HttpErrorResponse ? error.status : 0;
+      this.errorMessage.set(
+        status === 404
+          ? 'Abonnement inconnu du serveur : désactivez puis réactivez les notifications.'
+          : `Envoi de la notification de test impossible${status ? ` (HTTP ${status})` : ''}.`
+      );
+    } finally {
+      this.isBusy.set(false);
+    }
+  }
+
   async disable(): Promise<void> {
     this.errorMessage.set(null);
     this.successMessage.set(null);

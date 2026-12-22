@@ -24,6 +24,7 @@ import org.apache.http.HttpVersion;
 import org.apache.http.message.BasicHttpResponse;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -129,5 +130,44 @@ class PushServiceCleanupTest {
         } else {
             assertTrue(store.containsKey(s.getEndpoint()), "abonnement conservé");
         }
+    }
+
+    @Test
+    void payload_opensTheAlertsPage_evenWhenThePwaIsClosed() {
+        @SuppressWarnings("unchecked")
+        Map<String, Object> notification = (Map<String, Object>) PushService
+                .notificationPayload("ALERTE : FIRE", "Salle 101", PushService.ALERTS_URL).get("notification");
+        assertEquals("ALERTE : FIRE", notification.get("title"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> data = (Map<String, Object>) notification.get("data");
+        assertEquals("/alerts", data.get("url"));
+        assertEquals(Map.of("default", Map.of("operation", "navigateLastFocusedOrOpen", "url", "/alerts")),
+                data.get("onActionClick"));
+    }
+
+    @Test
+    void sendTest_onlyToAKnownSubscription_andReportsThePushServiceStatus() throws Exception {
+        Map<String, PushSubscription> store = new LinkedHashMap<>();
+        PushSubscription s = subscription("https://push.example.test/demo");
+        store.put(s.getEndpoint(), s);
+        PushSubscriptionRepository repository = (PushSubscriptionRepository) Proxy.newProxyInstance(
+                PushSubscriptionRepository.class.getClassLoader(), new Class<?>[] {PushSubscriptionRepository.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "findById" -> Optional.ofNullable(store.get((String) args[0]));
+                    case "deleteById" -> { store.remove((String) args[0]); yield null; }
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        PushService service = new PushService();
+        StubWebPush webPush = new StubWebPush(201);
+        inject(service, "repository", repository);
+        inject(service, "webPush", webPush);
+        inject(service, "jsonb", Proxy.newProxyInstance(jakarta.json.bind.Jsonb.class.getClassLoader(),
+                new Class<?>[] {jakarta.json.bind.Jsonb.class}, (proxy, method, args) -> "toJson".equals(method.getName()) ? "{}" : null));
+
+        assertEquals(0, service.sendTest("https://push.example.test/inconnu"), "abonnement inconnu : rien n'est envoyé");
+        assertEquals(0, service.sendTest(" "));
+        assertEquals(0, webPush.sent);
+        assertEquals(201, service.sendTest(s.getEndpoint()));
+        assertEquals(1, webPush.sent, "un seul envoi, au seul abonnement indiqué");
     }
 }

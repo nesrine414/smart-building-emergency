@@ -146,6 +146,10 @@ export class Profile {
     });
   }
 
+  async sendTestPush(): Promise<void> {
+    await this.pushService.sendTest();
+  }
+
   async disablePush(): Promise<void> {
     await this.pushService.disable();
   }

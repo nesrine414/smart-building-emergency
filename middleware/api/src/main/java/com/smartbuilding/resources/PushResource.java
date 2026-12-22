@@ -83,6 +83,32 @@ public class PushResource {
                 .build();
     }
 
+    // 4. POST /api/push/test {endpoint} (Connecté requis) : notification de démonstration envoyée au seul
+    //    abonnement du navigateur appelant (son endpoint, secret propre au navigateur), sans aucun incident.
+    @POST
+    @Path("/test")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response sendTest(Map<String, Object> payload) {
+        String endpoint = payload != null && payload.get("endpoint") instanceof String e ? e : null;
+        if (endpoint == null || endpoint.isBlank()) {
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .entity(Map.of("error", "endpoint est obligatoire"))
+                    .build();
+        }
+        int status = pushService.sendTest(endpoint);
+        if (status == 0) {
+            return Response.status(Response.Status.NOT_FOUND)
+                    .entity(Map.of("error", "Abonnement inconnu : réactivez les notifications"))
+                    .build();
+        }
+        if (status >= 200 && status < 300) {
+            return Response.accepted(Map.of("status", "SENT", "pushServiceStatus", status)).build();
+        }
+        return Response.status(Response.Status.BAD_GATEWAY)
+                .entity(Map.of("error", "Le service Push du navigateur a refusé l'envoi", "pushServiceStatus", status))
+                .build();
+    }
+
     // 3. DELETE /api/push/subscriptions?endpoint=... (Connecté requis)
     @DELETE
     @Path("/subscriptions")

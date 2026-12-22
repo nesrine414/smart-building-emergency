@@ -189,6 +189,15 @@
             >
               {{ pushBusy() ? 'Please wait...' : 'Disable notifications' }}
             </button>
+
+            <button
+              type="button"
+              class="push-test-btn"
+              [disabled]="pushBusy()"
+              (click)="sendTestPush()"
+            >
+              Envoyer une notification de test
+            </button>
           } @else {
             <button
               type="button"

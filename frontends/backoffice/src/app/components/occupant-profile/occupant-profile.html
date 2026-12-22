@@ -77,6 +77,15 @@
       {{ pushLoading ? 'Activation en cours...' : 'Activer les alertes' }}
     </button>
 
+    <button
+      type="button"
+      class="push-test-button"
+      (click)="sendTestNotification()"
+      [disabled]="pushLoading"
+    >
+      Envoyer une notification de test
+    </button>
+
     <p class="message" *ngIf="pushMessage">
       {{ pushMessage }}
     </p>

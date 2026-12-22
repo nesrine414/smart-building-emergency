@@ -106,6 +106,43 @@ public class PushService {
         }
     }
 
+    /** Page ouverte par un clic sur une alerte (Front Office : liste des alertes). */
+    static final String ALERTS_URL = "/alerts";
+
+    /**
+     * Notification de DÉMONSTRATION envoyée au seul abonnement indiqué (celui du navigateur appelant), par le
+     * mécanisme réel (VAPID, chiffrement, service Push du navigateur), sans créer d'incident.
+     *
+     * @return code HTTP du service Push (2xx : accepté), 0 si l'abonnement est inconnu, -1 si l'envoi a échoué
+     */
+    public int sendTest(String endpoint) {
+        if (endpoint == null || endpoint.isBlank()) {
+            return 0;
+        }
+        return repository.findById(endpoint)
+                .map(subscription -> sendPush(subscription,
+                        "TEST — Smart Building Emergency",
+                        "Notification de démonstration : aucun incident n'est en cours.",
+                        ALERTS_URL))
+                .orElse(0);
+    }
+
+    /**
+     * Charge utile du service worker Angular (ngsw) : « notification » avec, dans data, la page à ouvrir.
+     * onActionClick.default ouvre (ou ramène au premier plan) la PWA sur cette page même si elle est fermée ;
+     * url sert à la PWA ouverte (SwPush.notificationClicks).
+     */
+    static Map<String, Object> notificationPayload(String title, String body, String url) {
+        return Map.of("notification", Map.of(
+                "title", title,
+                "body", body,
+                "data", Map.of(
+                        "url", url,
+                        "onActionClick", Map.of("default", Map.of(
+                                "operation", "navigateLastFocusedOrOpen",
+                                "url", url)))));
+    }
+
     public void onIncidentChanged(
             @Observes IncidentChanged event) {
 
@@ -166,7 +203,7 @@ public class PushService {
                         subscription,
                         title,
                         body,
-                        "/"
+                        ALERTS_URL
                 );
             });
 
@@ -176,7 +213,7 @@ public class PushService {
         }
     }
 
-    private void sendPush(
+    private int sendPush(
             PushSubscription subscription,
             String title,
             String body,
@@ -185,18 +222,10 @@ public class PushService {
         try {
             if (webPush == null) {
                 LOG.warning("Service Web Push indisponible.");
-                return;
+                return -1;
             }
 
-            Map<String, Object> notification = Map.of(
-                    "title", title,
-                    "body", body,
-                    "data", Map.of("url", url)
-            );
-
-            String payload = jsonb.toJson(
-                    Map.of("notification", notification)
-            );
+            String payload = jsonb.toJson(notificationPayload(title, body, url));
 
             Notification pushNotification = new Notification(
                     subscription.getEndpoint(),
@@ -226,10 +255,12 @@ public class PushService {
                     LOG.warning("Abonnement Push refusé (HTTP " + status + ", clé VAPID différente ?) : conservé.");
                 }
             }
+            return status;
 
         } catch (Exception e) {
             LOG.log(Level.SEVERE,
                     "Erreur lors de l'envoi de la notification Push.", e);
+            return -1;
         }
     }
 }

@@ -62,6 +62,22 @@ export class OccupantProfileComponent implements OnInit {
     this.message = 'Profil enregistré avec succès.';
   }
 
+  async sendTestNotification(): Promise<void> {
+    this.pushLoading = true;
+    this.pushMessage = '';
+    try {
+      await this.pushService.sendTestNotification();
+      this.pushMessage = 'Notification de test envoyée par le serveur : elle doit s’afficher dans quelques secondes.';
+    } catch (error) {
+      const status = (error as { status?: number })?.status;
+      this.pushMessage = status === 404
+        ? 'Abonnement inconnu du serveur : réactivez les alertes.'
+        : error instanceof Error ? error.message : `Envoi impossible${status ? ` (HTTP ${status})` : ''}.`;
+    } finally {
+      this.pushLoading = false;
+    }
+  }
+
   async enablePushNotifications(): Promise<void> {
     this.pushLoading = true;
     this.pushMessage = '';

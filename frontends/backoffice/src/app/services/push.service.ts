@@ -200,4 +200,16 @@ export class PushService {
 
     return { buildingId: profile.buildingId, floor: floorNumber, roomId: profile.roomId };
   }
+
+  /**
+   * Notification de DÉMONSTRATION (POST /api/push/test) : envoyée par le backend, via VAPID et le service Push
+   * du navigateur, au seul abonnement de ce navigateur. Aucun incident n'est créé.
+   */
+  async sendTestNotification(): Promise<void> {
+    const subscription = await firstValueFrom(this.swPush.subscription.pipe(take(1)));
+    if (!subscription) {
+      throw new Error('Aucun abonnement Push sur ce navigateur : activez d’abord les alertes.');
+    }
+    await firstValueFrom(this.http.post(`${this.apiUrl}/push/test`, { endpoint: subscription.endpoint }));
+  }
 }

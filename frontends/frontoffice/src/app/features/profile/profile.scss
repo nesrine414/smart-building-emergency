@@ -391,7 +391,8 @@
 }
 
 .push-enable-btn,
-.push-disable-btn {
+.push-disable-btn,
+.push-test-btn {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -635,4 +636,13 @@
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }
+}
+
+
+/* Notification de démonstration : envoi réel par le serveur, sans incident. */
+.push-test-btn {
+  margin-top: 8px;
+  background: transparent;
+  border-color: currentColor;
+  color: inherit;
 }
