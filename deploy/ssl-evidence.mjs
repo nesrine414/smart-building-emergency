@@ -19,7 +19,8 @@ const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 ? args[
 const OUT = resolve(opt('--sortie', 'docs/evidence-ssl'));
 const HIST = opt('--historique', null);
 const NEW_SCAN = args.includes('--nouveau-scan');
-const HOSTS = ['www.sbe-team.me', 'admin.sbe-team.me'];
+// www et admin : feuille de route v2 ; api et iam : plan de l'étape 6 (A+ exigé sur www et api).
+const HOSTS = ['www.sbe-team.me', 'admin.sbe-team.me', 'api.sbe-team.me', 'iam.sbe-team.me'];
 const APEX = 'sbe-team.me';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const now = () => new Date().toISOString();
@@ -157,7 +158,7 @@ h2{font-size:16px;border-bottom:2px solid #1e3a8a;padding-bottom:4px;margin-top:
 td,th{border:1px solid #cbd5e1;padding:5px 7px;text-align:left;vertical-align:top}th{background:#eef2ff}.ok{color:#166534;font-weight:700}
 .ko{color:#b91c1c;font-weight:700}.na{color:#92400e;font-weight:700}.box{padding:10px 12px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0}
 .hist{background:#fff7ed;border-color:#fdba74}code{font-size:11.5px}</style></head><body>
-<h1>Dossier de preuves SSL/TLS — www.sbe-team.me et admin.sbe-team.me</h1>
+<h1>Dossier de preuves SSL/TLS — www, admin, api et iam.sbe-team.me</h1>
 <p>Généré le <b>${esc(generated)}</b> (UTC) par <code>deploy/ssl-evidence.mjs</code>. Chaque résultat porte l'heure de sa vérification.
 Aucune valeur n'est saisie à la main.</p>
 <h2>1. Synthèse des vérifications du ${esc(generated.slice(0, 10))}</h2>
@@ -167,7 +168,7 @@ Aucune valeur n'est saisie à la main.</p>
 <tr><td>TLS 1.0/1.1 refusés</td>${rows.map((r) => `<td>${live[r.h].tls.ok ? verdict(r.tls11, r.tls11 ? 'refusés' : 'ACCEPTÉS') : verdict(null, 'non vérifiable')}</td>`).join('')}</tr>
 <tr><td>Zéro suite WEAK / INSECURE (SSL Labs)</td>${rows.map((r) => `<td>${r.faibles === null ? verdict(null, 'non vérifiable') : verdict(r.faibles === 0, r.faibles + ' suite(s)')}</td>`).join('')}</tr>
 <tr><td>HSTS ≥ 1 an, includeSubDomains, preload</td>${rows.map((r) => `<td>${r.hsts === null ? verdict(null, 'non vérifiable : ' + (live[r.h].entetes.erreur || '')) : verdict(r.hsts, r.hstsTxt || 'en-tête absent')}</td>`).join('')}</tr>
-<tr><td>Domaine ${APEX} inscrit dans la liste HSTS Preload (hstspreload.org)</td><td colspan="2">${listed ? verdict(listed === 'preloaded', listed) : verdict(null, 'non vérifiable : ' + (preload.statut.erreur || ''))}
+<tr><td>Domaine ${APEX} inscrit dans la liste HSTS Preload (hstspreload.org)</td><td colspan="${HOSTS.length}">${listed ? verdict(listed === 'preloaded', listed) : verdict(null, 'non vérifiable : ' + (preload.statut.erreur || ''))}
 ${preload.statut.ok ? '' : ''}</td></tr></table>
 <h2>2. Détail des connexions TLS directes</h2>
 ${[...HOSTS, APEX].map((h) => { const t = live[h].tls; return `<div class="box"><b>${h}</b> — ${esc(t.at)} :
