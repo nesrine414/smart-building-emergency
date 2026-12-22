@@ -156,6 +156,24 @@ class BuildingManagerReferenceDataTest {
     }
 
     @Test
+    void databaseSeededBeforeTheIdHarmonisation_getsBuilding1_andKeepsTheOldBuildings() throws Exception {
+        // Base de production du 6 décembre : bâtiments bld-01..03 (avant le passage à building-1).
+        buildings.byId.put("bld-01", new Building("bld-01", "Main Tower", "Avenue Habib Bourguiba", 12));
+        buildings.byId.put("bld-02", new Building("bld-02", "Innovation Center", "Technopole Ghazela", 5));
+        buildings.byId.put("bld-03", new Building("bld-03", "Warehouse A", "Zone Industrielle", 2));
+
+        manager().init();
+
+        assertEquals(List.of("building-1"), buildings.saves, "seul le bâtiment de référence manquant est ajouté");
+        assertEquals(Set.of("bld-01", "bld-02", "bld-03", "building-1"), buildings.byId.keySet(),
+                "anciens bâtiments conservés (aucune suppression)");
+        assertEquals("building-1", rooms.byId.get("201").getBuildingId());
+
+        manager().init();
+        assertEquals(List.of("building-1"), buildings.saves, "idempotent");
+    }
+
+    @Test
     void referenceRooms_keepTheirContractIdentifiersAndLayout() {
         Map<String, Room> byId = new LinkedHashMap<>();
         BuildingManager.REFERENCE_ROOMS.forEach(r -> byId.put(r.getId(), r));

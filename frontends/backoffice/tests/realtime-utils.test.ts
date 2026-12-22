@@ -561,3 +561,22 @@ test('seuils d’alerte par mesure = moteur de détection (GAS > 1000, SMOKE > 3
   assert.equal(isAlertReading({ type: 'GAS', value: null }), false);
   assert.deepEqual(READING_ALERT_THRESHOLDS, { GAS: 1000, SMOKE: 300, TEMPERATURE: 45 });
 });
+
+// ---- Bâtiment par défaut du Back Office (base contenant encore les anciens identifiants bld-0x) ----
+import { pickDefaultBuildingId } from '../src/app/core/realtime/realtime-utils.ts';
+
+test('bâtiment par défaut : celui de la mesure la plus récente, pas le premier de la liste', () => {
+  const buildings = [{ id: 'bld-01', roomCount: 4 }, { id: 'building-1', roomCount: 3 }];
+  const readings = [
+    { buildingId: 'bld-01', timestamp: 1_000 },
+    { buildingId: 'building-1', timestamp: 5_000 },
+    { buildingId: 'inconnu', timestamp: 9_000 }
+  ];
+  assert.equal(pickDefaultBuildingId(buildings, readings), 'building-1');
+});
+
+test('bâtiment par défaut sans mesure : premier bâtiment avec des salles, sinon le premier', () => {
+  assert.equal(pickDefaultBuildingId([{ id: 'vide', roomCount: 0 }, { id: 'building-1', roomCount: 3 }], []), 'building-1');
+  assert.equal(pickDefaultBuildingId([{ id: 'a', roomCount: 0 }, { id: 'b', roomCount: 0 }], []), 'a');
+  assert.equal(pickDefaultBuildingId([], []), null);
+});

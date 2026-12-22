@@ -33,6 +33,12 @@ public class BuildingManager {
                 buildingRepository.save(new Building("building-3", "Warehouse A", "Zone Industrielle", 2));
             }
         }
+        // Base initialisée avant l'harmonisation des identifiants (bld-01, bld-02, bld-03) : le bâtiment
+        // de référence building-1 (salles 101/201/301, Edge pi-etage-1/2/3) manque. Il est ajouté par
+        // identifiant ; les anciens bâtiments ne sont ni modifiés ni supprimés.
+        if (buildingRepository.findById("building-1").isEmpty()) {
+            buildingRepository.save(new Building("building-1", "Main Tower", "Avenue Habib Bourguiba", 12));
+        }
 
         // Salles de référence (contrats 3 & 7), dont 301 : salle de l'Edge pi-etage-3 (3e étage,
         // droits RBAC limités à 301). Chaque salle absente est ajoutée par identifiant : une base

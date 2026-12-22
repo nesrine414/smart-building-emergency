@@ -1,4 +1,4 @@
-﻿
+
 @if (readings$ | async; as readings) {
   <div class="dashboard">
 
@@ -287,7 +287,7 @@
                   (change)="selectBuilding($any($event.target).value)"
                 >
                   @for (item of buildings; track item.id) {
-                    <option [value]="item.id">{{ item.name }}</option>
+                    <option [value]="item.id" [selected]="item.id === building.id">{{ item.name }} ({{ item.id }})</option>
                   }
                 </select>
               </div>
@@ -302,7 +302,7 @@
                 (change)="selectFloor($any($event.target).value)"
               >
                 @for (floor of floors; track floor.id) {
-                  <option [value]="floor.id">
+                  <option [value]="floor.id" [selected]="floor.id === selectedFloorId">
                     {{ floor.name }}
                   </option>
                 }

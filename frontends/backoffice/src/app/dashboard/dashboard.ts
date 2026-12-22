@@ -1,4 +1,4 @@
-﻿
+
 import {
   Component,
   inject,
@@ -37,6 +37,7 @@ import {
   mergeHistory as mergeReadingHistory,
   readingKey,
   isAlertReading,
+  pickDefaultBuildingId
 } from '../core/realtime/realtime-utils';
 
 /** Taille de l'historique affiché (identique à GET /api/readings?limit=50). */
@@ -199,7 +200,7 @@ export class Dashboard implements AfterViewInit, OnDestroy {
         const keep = this.building
           ? buildings.find(item => item.id === this.building?.id)
           : undefined;
-        this.applyBuilding(keep ?? buildings[0] ?? null, !keep);
+        this.applyBuilding(keep ?? this.defaultBuilding(), !keep);
         this.buildingError = '';
       },
       error: error => {
@@ -209,7 +210,23 @@ export class Dashboard implements AfterViewInit, OnDestroy {
     });
   }
 
+  /** Bâtiment par défaut : mesure la plus récente, sinon premier bâtiment avec des salles (pickDefaultBuildingId). */
+  private defaultBuilding(): Building | null {
+    const id = pickDefaultBuildingId(
+      this.buildings.map(item => ({
+        id: item.id,
+        roomCount: item.floors.reduce((total, floor) => total + floor.rooms.length, 0)
+      })),
+      this.currentReadings ?? []
+    );
+    return this.buildings.find(item => item.id === id) ?? null;
+  }
+
+  /** Vrai dès que l'administrateur a choisi un bâtiment : le choix par défaut ne le remplace plus. */
+  private buildingChosenByUser = false;
+
   selectBuilding(buildingId: string): void {
+    this.buildingChosenByUser = true;
     this.applyBuilding(this.buildings.find(item => item.id === buildingId) ?? null, true);
   }
 
@@ -461,6 +478,14 @@ export class Dashboard implements AfterViewInit, OnDestroy {
 
     this.readingsSubscription = this.readings$.subscribe(readings => {
       this.currentReadings = readings;
+      // Premières mesures arrivées après le chargement des bâtiments : choix par défaut recalculé (sans
+      // jamais remplacer un choix de l'administrateur).
+      if (!this.buildingChosenByUser && this.buildings.length > 1) {
+        const preferred = this.defaultBuilding();
+        if (preferred && preferred.id !== this.building?.id) {
+          this.applyBuilding(preferred, true);
+        }
+      }
       this.updateHistoryCharts(readings);
     });
 
