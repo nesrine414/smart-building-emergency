@@ -233,3 +233,34 @@ test('contrôle statique : aucun console.* ne journalise token, code, verifier o
 
   assert.deepEqual(offenders, [], offenders.join('\n'));
 });
+
+// ---- Message du retour de connexion : cause corrigeable par l'utilisateur, sans détail technique ----
+import { describeLoginError, requireRole as requireRoleForMessage } from '../src/app/core/auth/oidc-utils.ts';
+
+function thrown(fn: () => unknown): unknown {
+  try { fn(); } catch (e) { return e; }
+  return null;
+}
+
+test('retour de connexion : un mauvais rôle indique le bon site', () => {
+  const claims = { sub: 'u1', username: 'u', name: 'U', role: 'ADMIN' } as never;
+  const onFront = thrown(() => requireRoleForMessage(claims, 'OCCUPANT'));
+  assert.match(describeLoginError(onFront, 'front'), /admin\.sbe-team\.me/);
+  const occ = { sub: 'u2', username: 'o', name: 'O', role: 'OCCUPANT' } as never;
+  const onAdmin = thrown(() => requireRoleForMessage(occ, 'ADMIN'));
+  assert.match(describeLoginError(onAdmin, 'admin'), /www\.sbe-team\.me/);
+});
+
+test('retour de connexion : transaction perdue ou expirée -> recommencer depuis le bouton', () => {
+  for (const m of ['Transaction PKCE absente. La connexion doit être recommencée dans le même onglet.',
+    'Transaction PKCE expirée.', 'Validation state OAuth échouée.']) {
+    assert.match(describeLoginError(new Error(m), 'front'), /Recommencez depuis le bouton de connexion/);
+  }
+});
+
+test('retour de connexion : autre erreur -> message générique, sans détail technique', () => {
+  const msg = describeLoginError(new Error('Signature JWT RS256 invalide.'), 'front');
+  assert.equal(msg, 'La validation de votre connexion a échoué. Veuillez réessayer.');
+  assert.doesNotMatch(msg, /JWT|RS256/);
+  assert.equal(describeLoginError(undefined, 'admin'), 'Administrator authentication could not be validated. Please try again.');
+});

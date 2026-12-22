@@ -11,6 +11,7 @@ import {
 } from '@angular/router';
 
 import { AuthService } from '../core/auth/auth.service';
+import { describeLoginError } from '../core/auth/oidc-utils';
 
 @Component({
   selector: 'app-auth-callback',
@@ -123,9 +124,7 @@ export class CallbackComponent implements OnInit {
         error
       );
 
-      this.fail(
-        'Administrator authentication could not be validated. Please try again.'
-      );
+      this.fail(describeLoginError(error, 'admin'));
     }
   }
 

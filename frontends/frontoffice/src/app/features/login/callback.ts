@@ -11,6 +11,7 @@ import {
 } from '@angular/router';
 
 import { AuthService } from '../../core/auth/auth.service';
+import { describeLoginError } from '../../core/auth/oidc-utils';
 
 @Component({
   selector: 'app-auth-callback',
@@ -117,9 +118,7 @@ export class CallbackComponent implements OnInit {
         error
       );
 
-      this.fail(
-        'La validation de votre connexion a échoué. Veuillez réessayer.'
-      );
+      this.fail(describeLoginError(error, 'front'));
     }
   }
 

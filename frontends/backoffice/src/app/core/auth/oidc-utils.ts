@@ -286,3 +286,25 @@ export function requireRole(
 
   return { sub: accessClaims.sub, username: accessClaims.username, name: accessClaims.name };
 }
+
+/**
+ * Message affiché à l'utilisateur quand le retour de connexion (/callback) échoue. Les causes que l'utilisateur
+ * peut corriger lui-même reçoivent une consigne précise ; les autres gardent un message générique (aucun détail
+ * technique, jeton ou identifiant n'est affiché). La cause exacte reste journalisée dans la console.
+ */
+export function describeLoginError(error: unknown, app: 'front' | 'admin'): string {
+  const message = error instanceof Error ? error.message : '';
+  if (/réservée aux occupants/.test(message)) {
+    return 'Ce compte n’est pas un compte occupant. Les administrateurs se connectent sur https://admin.sbe-team.me.';
+  }
+  if (/rôle ADMIN/.test(message)) {
+    return 'Ce compte n’a pas le rôle administrateur. Les occupants se connectent sur https://www.sbe-team.me.';
+  }
+  if (/Transaction PKCE (absente|expirée)|Validation state OAuth/.test(message)) {
+    return 'La connexion a expiré, a été ouverte dans un autre onglet ou la page a été rechargée. '
+      + 'Recommencez depuis le bouton de connexion.';
+  }
+  return app === 'front'
+    ? 'La validation de votre connexion a échoué. Veuillez réessayer.'
+    : 'Administrator authentication could not be validated. Please try again.';
+}
