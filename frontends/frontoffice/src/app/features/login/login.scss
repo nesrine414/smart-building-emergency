@@ -95,7 +95,8 @@
   padding: 0.75rem;
   border-radius: 8px;
   border: none;
-  background: #3b82f6;
+  /* #2563eb : contraste 5,2:1 avec le texte blanc (WCAG AA ; #3b82f6 ne donnait que 3,7:1). */
+  background: #2563eb;
   color: #fff;
   font-size: 1rem;
   font-weight: 600;
@@ -107,7 +108,7 @@
   gap: 0.5rem;
 
   &:hover:not(:disabled) {
-    background: #2563eb;
+    background: #1d4ed8;
   }
 
   &:disabled {
