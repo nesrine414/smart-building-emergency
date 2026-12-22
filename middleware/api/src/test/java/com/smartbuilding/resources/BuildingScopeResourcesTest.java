@@ -195,4 +195,37 @@ class BuildingScopeResourcesTest {
         assertTrue(resource.subscribe(Map.of("subscription", Map.of("endpoint", "e"), "buildingId", "building-1"),
                 OCC_NONE).getStatus() == 403, "sans bâtiment : refusé");
     }
+
+    @Test
+    void aiExplainIncident_onlyForIncidentsInTheScope() throws Exception {
+        List<Incident> all = List.of(incident("i1", "building-1", "101"), incident("i2", "building-2", "201b"));
+        AiResource resource = new AiResource();
+        inject(resource, "buildingScopeResolver", new com.smartbuilding.security.BuildingScopeResolver());
+        inject(resource, "incidentService", new IncidentService() {
+            @Override
+            public Optional<Incident> findById(String id) {
+                return all.stream().filter(i -> i.getId().equals(id)).findFirst();
+            }
+        });
+        List<String> explained = new java.util.ArrayList<>();
+        inject(resource, "aiService", new com.smartbuilding.services.AiService() {
+            @Override
+            public Map<String, Object> explainIncident(String incidentId, String userId, String role) {
+                explained.add(incidentId);
+                return Map.of("answer", "ok");
+            }
+        });
+
+        inject(resource, "securityContext", OCC_BLD1);
+        assertEquals(200, resource.explainIncident(Map.of("incidentId", "i1")).getStatus());
+        assertEquals(404, resource.explainIncident(Map.of("incidentId", "i2")).getStatus(), "hors périmètre : 404");
+        assertEquals(404, resource.explainIncident(Map.of("incidentId", "absent")).getStatus());
+
+        inject(resource, "securityContext", OCC_NONE);
+        assertEquals(404, resource.explainIncident(Map.of("incidentId", "i1")).getStatus(), "aucun bâtiment : rien");
+
+        inject(resource, "securityContext", ADMIN);
+        assertEquals(200, resource.explainIncident(Map.of("incidentId", "i2")).getStatus());
+        assertEquals(List.of("i1", "i2"), explained, "le LLM n'est appelé que pour les incidents autorisés");
+    }
 }

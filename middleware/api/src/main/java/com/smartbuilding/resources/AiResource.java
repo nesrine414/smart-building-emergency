@@ -25,6 +25,13 @@ public class AiResource {
     @Inject
     private AiService aiService;
 
+    /** Incident et périmètre de bâtiments : un OCCUPANT ne fait expliquer que les incidents de ses bâtiments. */
+    @Inject
+    private com.smartbuilding.services.IncidentService incidentService;
+
+    @Inject
+    private com.smartbuilding.security.BuildingScopeResolver buildingScopeResolver;
+
     @Context
     private SecurityContext securityContext;
 
@@ -39,6 +46,15 @@ public class AiResource {
         }
 
         String incidentId = payload.get("incidentId");
+
+        // Hors périmètre de bâtiments : 404, comme GET /api/incidents/{id} (aucun indice sur l'existence).
+        var scope = buildingScopeResolver.scopeOf(securityContext);
+        if (incidentId == null || incidentService.findById(incidentId)
+                .filter(incident -> scope.allows(incident.getBuildingId())).isEmpty()) {
+            return Response.status(Response.Status.NOT_FOUND)
+                    .entity(Map.of("error", "Incident introuvable : " + incidentId))
+                    .build();
+        }
 
         // Récupérer le vrai userId (sub du token JWT transmis par SecurityFilter)
         String userId = securityContext.getUserPrincipal() != null ? securityContext.getUserPrincipal().getName() : "user";
