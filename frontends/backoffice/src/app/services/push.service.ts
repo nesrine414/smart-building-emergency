@@ -48,20 +48,20 @@ export class PushService {
 
   async enableNotifications(): Promise<void> {
     if (!this.swPush.isEnabled) {
-      throw new Error('Service Worker non activé. Utilisez la version de production.');
+      throw new Error('Service Worker not active. Use the production build.');
     }
 
     const location = this.profileLocation();
 
     if (!('Notification' in globalThis)) {
-      throw new Error('Notifications non disponibles dans ce navigateur.');
+      throw new Error('Notifications are not available in this browser.');
     }
 
     // Demander l'autorisation immédiatement après le clic.
     const permission = await Notification.requestPermission();
 
     if (permission !== 'granted') {
-      throw new Error('Autorisation des notifications non accordée.');
+      throw new Error('Notification permission not granted.');
     }
 
     const publicKey = await this.serverPublicKey();
@@ -134,7 +134,7 @@ export class PushService {
         }
       }
       this.reactivationRequired.set(
-        'Les alertes doivent être réactivées : la clé de notification du serveur a été renouvelée.'
+        'Alerts must be re-enabled: the server notification key was renewed.'
       );
     } finally {
       this.keySyncRunning = false;
@@ -147,7 +147,7 @@ export class PushService {
     );
     const publicKey = response.publicKey?.trim();
     if (!publicKey) {
-      throw new Error('La clé publique VAPID est vide côté serveur.');
+      throw new Error('The server VAPID public key is empty.');
     }
     return publicKey;
   }
@@ -189,13 +189,13 @@ export class PushService {
     const profile = this.profileService.getProfile();
 
     if (!profile) {
-      throw new Error('Veuillez enregistrer votre profil occupant.');
+      throw new Error('Please save your occupant profile.');
     }
 
     const floorNumber = Number(profile.floorId.match(/\d+/)?.[0]);
 
     if (!Number.isInteger(floorNumber) || floorNumber < 0) {
-      throw new Error('Identifiant de l’étage invalide.');
+      throw new Error('Invalid floor ID.');
     }
 
     return { buildingId: profile.buildingId, floor: floorNumber, roomId: profile.roomId };
@@ -208,7 +208,7 @@ export class PushService {
   async sendTestNotification(): Promise<void> {
     const subscription = await firstValueFrom(this.swPush.subscription.pipe(take(1)));
     if (!subscription) {
-      throw new Error('Aucun abonnement Push sur ce navigateur : activez d’abord les alertes.');
+      throw new Error('No Push subscription in this browser: enable the alerts first.');
     }
     await firstValueFrom(this.http.post(`${this.apiUrl}/push/test`, { endpoint: subscription.endpoint }));
   }

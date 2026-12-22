@@ -39,7 +39,7 @@ export class Login {
       console.error('OIDC login initialization failed:', error);
 
       this.errorMessage.set(
-        'Impossible de démarrer la connexion sécurisée avec IAM. Vérifiez que le serveur IAM est disponible.'
+        'Could not start the secure sign-in with IAM. Check that the IAM server is available.'
       );
 
       this.isLoading.set(false);

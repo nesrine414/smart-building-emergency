@@ -254,13 +254,13 @@ test('retour de connexion : un mauvais rôle indique le bon site', () => {
 test('retour de connexion : transaction perdue ou expirée -> recommencer depuis le bouton', () => {
   for (const m of ['Transaction PKCE absente. La connexion doit être recommencée dans le même onglet.',
     'Transaction PKCE expirée.', 'Validation state OAuth échouée.']) {
-    assert.match(describeLoginError(new Error(m), 'front'), /Recommencez depuis le bouton de connexion/);
+    assert.match(describeLoginError(new Error(m), 'front'), /Start again from the sign-in button/);
   }
 });
 
 test('retour de connexion : autre erreur -> message générique, sans détail technique', () => {
   const msg = describeLoginError(new Error('Signature JWT RS256 invalide.'), 'front');
-  assert.equal(msg, 'La validation de votre connexion a échoué. Veuillez réessayer.');
+  assert.equal(msg, 'Your sign-in could not be validated. Please try again.');
   assert.doesNotMatch(msg, /JWT|RS256/);
   assert.equal(describeLoginError(undefined, 'admin'), 'Administrator authentication could not be validated. Please try again.');
 });

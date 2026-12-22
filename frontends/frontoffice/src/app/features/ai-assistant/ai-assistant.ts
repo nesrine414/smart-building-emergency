@@ -100,33 +100,33 @@ export class AiAssistant implements OnDestroy {
 
   protected readonly quickActions = [
     {
-      label: 'État de l’étage 2',
+      label: 'Floor 2 status',
       // Salle 201 citée : données vérifiées (MongoDB) en moins d'une seconde, sans dépendre du LLM.
-      prompt: 'État de l’étage 2 : quelles sont les dernières mesures de la salle 201 ?'
+      prompt: 'Floor 2 status: what are the latest temperature, gas and smoke readings for room 201?'
     },
     {
-      label: 'Mesures salle 101',
-      prompt: 'Quelles sont les dernières mesures de la salle 101 ?'
+      label: 'Room 101 readings',
+      prompt: 'What are the latest temperature, gas and smoke readings for room 101?'
     },
     {
-      label: 'Capteurs à risque',
-      prompt: 'Quels capteurs présentent un niveau de risque élevé ?'
+      label: 'High-risk sensors',
+      prompt: 'Which sensors (gas, smoke, temperature) show a high risk level?'
     },
     {
-      label: 'État de sécurité',
-      prompt: 'Quel est l’état de sécurité actuel de mon bâtiment ?'
+      label: 'Safety status',
+      prompt: 'What is the current safety status of my building?'
     },
     {
-      label: 'Évacuation',
-      prompt: 'Quelles sont les consignes officielles d’évacuation pour ma salle ?'
+      label: 'Evacuation',
+      prompt: 'What are the official evacuation instructions for my room?'
     },
     {
-      label: 'Analyse des risques',
-      prompt: 'Quels risques sont signalés dans ma salle selon les données disponibles ?'
+      label: 'Risk analysis',
+      prompt: 'Which risks are reported in my room according to the available data?'
     },
     {
-      label: 'Conseils de sécurité',
-      prompt: 'Quelles précautions de sécurité dois-je prendre ?'
+      label: 'Safety tips',
+      prompt: 'What safety precautions should I take?'
     }
   ];
 
@@ -135,10 +135,10 @@ export class AiAssistant implements OnDestroy {
       id: 'welcome',
       role: 'assistant',
       content:
-        'Bonjour ! Je suis votre assistant de sécurité du bâtiment. ' +
-        'Je peux vous aider à consulter les informations disponibles, ' +
-        'les mesures des capteurs et les consignes d’évacuation. ' +
-        'Suivez toujours les alarmes et les procédures officielles.',
+        'Hello! I am your building safety assistant. ' +
+        'I can help you check the available information, ' +
+        'sensor readings and evacuation instructions. ' +
+        'Always follow the alarms and the official procedures.',
       timestamp: new Date()
     }
   ]);
@@ -177,7 +177,7 @@ export class AiAssistant implements OnDestroy {
 
     if (!this.authService.getToken()) {
       this.addAssistantMessage(
-        'Votre session a expiré ou vous n’êtes pas connecté. Veuillez vous reconnecter.'
+        'Your session has expired or you are not signed in. Please sign in again.'
       );
       return;
     }
@@ -204,7 +204,7 @@ export class AiAssistant implements OnDestroy {
     }
 
     this.addUserMessage(
-      `Pourquoi cet incident ? (${incident.type}, salle ${incident.roomId ?? '?'})`
+      `Why this incident? (${incident.type}, room ${incident.roomId ?? '?'})`
     );
     this.run(
       this.http.post<AiAskResponse>(`${environment.apiUrl}/ai/explain-incident`, {
@@ -220,7 +220,7 @@ export class AiAssistant implements OnDestroy {
     }
     this.pending.unsubscribe();
     this.finish();
-    this.addAssistantMessage('Question annulée.');
+    this.addAssistantMessage('Question cancelled.');
   }
 
   ngOnDestroy(): void {

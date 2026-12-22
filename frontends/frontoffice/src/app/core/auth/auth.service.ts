@@ -303,7 +303,7 @@ export class AuthService {
   }
 
   notifyAccessDenied(): void {
-    this.deniedMessage.set('Accès réservé aux occupants autorisés.');
+    this.deniedMessage.set('Access restricted to authorized occupants.');
   }
 
   clearAccessDenied(): void {

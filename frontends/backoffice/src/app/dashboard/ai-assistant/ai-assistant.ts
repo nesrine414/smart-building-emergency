@@ -85,7 +85,7 @@ export class AiAssistantComponent implements OnInit, OnDestroy {
     }
     this.pending.unsubscribe();
     this.finishRequest();
-    this.errorMessage = 'Question annulée.';
+    this.errorMessage = 'Question cancelled.';
   }
 
   private finishRequest(): void {
@@ -101,10 +101,10 @@ export class AiAssistantComponent implements OnInit, OnDestroy {
 
   /** Questions de démonstration (feuille de route) ; « Pourquoi cet incident ? » passe par « Expliquer ». */
   readonly quickQuestions = [
-    'État de l’étage 2 : quelles sont les dernières mesures de la salle 201 ?',
-    'Quelles sont les dernières mesures de la salle 101 ?',
-    'Quel est le score de risque de la salle 201 ?',
-    'Quels capteurs présentent un niveau de risque élevé ?'
+    'Floor 2 status: what are the latest temperature, gas and smoke readings for room 201?',
+    'What are the latest temperature, gas and smoke readings for room 101?',
+    'What is the risk score of room 201?',
+    'Which sensors (gas, smoke, temperature) show a high risk level?'
   ];
 
   askQuick(question: string): void {
@@ -144,11 +144,11 @@ export class AiAssistantComponent implements OnInit, OnDestroy {
     );
 
     if (!incident) {
-      this.errorMessage = 'Incident sélectionné introuvable.';
+      this.errorMessage = 'Selected incident not found.';
       return;
     }
 
-    const prompt = `Explication de l'incident ${incident.id} - ${incident.type}`;
+    const prompt = `Explanation of incident ${incident.id} - ${incident.type}`;
 
     this.executeRequest(
       prompt,
@@ -217,13 +217,13 @@ export class AiAssistantComponent implements OnInit, OnDestroy {
     ).subscribe({
       next: () => {
         message.vote = vote;
-        message.feedbackMessage = 'Merci pour votre évaluation.';
+        message.feedbackMessage = 'Thank you for your feedback.';
         this.refreshMonitoring();
       },
       error: error => {
         message.feedbackMessage =
           error?.error?.error ??
-          'Impossible d’enregistrer cette évaluation.';
+          'Could not save this feedback.';
       },
       complete: () => {
         message.feedbackSending = false;
@@ -253,7 +253,7 @@ export class AiAssistantComponent implements OnInit, OnDestroy {
       },
       error: () => {
         this.monitoringError =
-          'Impossible de charger les statistiques IA.';
+          'Could not load the AI statistics.';
         finish();
       },
       complete: finish
@@ -265,7 +265,7 @@ export class AiAssistantComponent implements OnInit, OnDestroy {
       },
       error: () => {
         this.monitoringError =
-          'Impossible de charger l’historique des interactions IA.';
+          'Could not load the AI interaction history.';
         finish();
       },
       complete: finish

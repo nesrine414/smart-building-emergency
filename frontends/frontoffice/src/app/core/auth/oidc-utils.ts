@@ -275,8 +275,8 @@ export function requireRole(
   if (accessClaims.role !== role) {
     throw new Error(
       role === 'ADMIN'
-        ? 'Accès refusé : ce compte ne possède pas le rôle ADMIN.'
-        : 'Accès refusé : cette interface est réservée aux occupants.'
+        ? 'Access denied: this account does not have the ADMIN role.'
+        : 'Access denied: this interface is reserved for occupants.'
     );
   }
 
@@ -294,17 +294,17 @@ export function requireRole(
  */
 export function describeLoginError(error: unknown, app: 'front' | 'admin'): string {
   const message = error instanceof Error ? error.message : '';
-  if (/réservée aux occupants/.test(message)) {
-    return 'Ce compte n’est pas un compte occupant. Les administrateurs se connectent sur https://admin.sbe-team.me.';
+  if (/reserved for occupants/.test(message)) {
+    return 'This account is not an occupant account. Administrators sign in at https://admin.sbe-team.me.';
   }
-  if (/rôle ADMIN/.test(message)) {
-    return 'Ce compte n’a pas le rôle administrateur. Les occupants se connectent sur https://www.sbe-team.me.';
+  if (/ADMIN role/.test(message)) {
+    return 'This account does not have the administrator role. Occupants sign in at https://www.sbe-team.me.';
   }
   if (/Transaction PKCE (absente|expirée)|Validation state OAuth/.test(message)) {
-    return 'La connexion a expiré, a été ouverte dans un autre onglet ou la page a été rechargée. '
-      + 'Recommencez depuis le bouton de connexion.';
+    return 'The sign-in expired, was opened in another tab, or the page was reloaded. '
+      + 'Start again from the sign-in button.';
   }
   return app === 'front'
-    ? 'La validation de votre connexion a échoué. Veuillez réessayer.'
+    ? 'Your sign-in could not be validated. Please try again.'
     : 'Administrator authentication could not be validated. Please try again.';
 }

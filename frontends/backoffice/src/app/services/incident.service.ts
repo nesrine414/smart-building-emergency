@@ -40,7 +40,7 @@ export class IncidentService {
           const incident = incidents.find(item => item.id === id);
 
           if (!incident) {
-            throw new Error('Incident introuvable');
+            throw new Error('Incident not found');
           }
 
           return incident;

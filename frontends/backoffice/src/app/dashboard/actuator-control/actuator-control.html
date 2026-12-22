@@ -2,19 +2,19 @@
   <div class="actuator-heading">
     <div>
       <span class="section-label">ADMINISTRATION</span>
-      <h2>Gestion des actionneurs</h2>
-      <p>Commandes manuelles par salle et suivi des confirmations des appareils.</p>
+      <h2>Actuator management</h2>
+      <p>Manual commands per room and tracking of device confirmations.</p>
     </div>
     <span class="admin-badge">ADMIN</span>
   </div>
 
   <div class="actuator-notice">
-    Les états affichés correspondent aux dernières confirmations reçues des appareils.
-    Une commande envoyée n'est pas nécessairement déjà exécutée.
+    The states shown are the latest confirmations received from the devices.
+    A command that was sent is not necessarily executed yet.
   </div>
 
   @if (!rooms || rooms.length === 0) {
-    <p class="empty-rooms">Aucune salle disponible sur cet étage.</p>
+    <p class="empty-rooms">No room available on this floor.</p>
   }
 
   <div class="room-actuator-grid">
@@ -22,7 +22,7 @@
       <article class="room-actuator-card">
         <div class="room-heading">
           <div>
-            <span class="room-label">SALLE</span>
+            <span class="room-label">ROOM</span>
             <h3>{{ room.name }}</h3>
             <small>{{ room.id }}</small>
           </div>
@@ -33,7 +33,7 @@
             (click)="refreshRoom(room.id)"
             [disabled]="loadingRooms[room.id]"
           >
-            {{ loadingRooms[room.id] ? 'Chargement...' : 'Actualiser' }}
+            {{ loadingRooms[room.id] ? 'Loading...' : 'Refresh' }}
           </button>
         </div>
 
@@ -76,7 +76,7 @@
 
               @if (isPending(room.id, item.id)) {
                 <p class="pending-message">
-                  En attente de confirmation MQTT...
+                  Waiting for MQTT confirmation...
                 </p>
               }
 

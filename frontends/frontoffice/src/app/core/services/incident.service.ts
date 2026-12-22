@@ -63,7 +63,7 @@ export class IncidentService {
 
       return found
         ? of(found)
-        : throwError(() => new Error('Incident introuvable.'));
+        : throwError(() => new Error('Incident not found.'));
     }
 
     return this.http.get<Incident>(
@@ -87,7 +87,7 @@ export class IncidentService {
       const current = this.getIncidentById(id);
 
       if (!current) {
-        return throwError(() => new Error('Incident introuvable.'));
+        return throwError(() => new Error('Incident not found.'));
       }
 
       const updated = this.normalize({
@@ -143,12 +143,12 @@ export class IncidentService {
       type: 'GAS_LEAK',
       severity: 'CRITICAL',
       status: 'OPEN',
-      description: 'Simulation de fuite de gaz dans la salle 101.',
+      description: 'Simulated gas leak in room 101.',
       occupied: true,
       timestamp: now,
       updatedAt: now,
       affectedRoomIds: ['101'],
-      recommendation: 'Quitter la zone et suivre la sortie conseillée.'
+      recommendation: 'Leave the area and follow the recommended exit.'
     }];
   }
 }

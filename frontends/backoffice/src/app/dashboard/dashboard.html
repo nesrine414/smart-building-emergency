@@ -122,7 +122,7 @@
 
           <div class="profile" title="Administrator">AD</div>
           <button type="button" class="logout-button" (click)="logout()">
-            Déconnexion
+            Sign out
           </button>
         </div>
       </header>
@@ -606,7 +606,7 @@
                             class="incident-action resolve"
                             (click)="resolveIncident(incident.id)"
                           >
-                            Résoudre
+                            Resolve
                           </button>
                         }
                       </div>
@@ -702,7 +702,7 @@
                     @if (risk !== null) {
                       <!-- Score ML (0-100 %) : indicateur, jamais une alerte. -->
                       <strong>{{ risk }} %</strong>
-                      <span class="risk-gauge" role="meter" aria-label="Score de risque ML" aria-valuemin="0"
+                      <span class="risk-gauge" role="meter" aria-label="ML risk score" aria-valuemin="0"
                             aria-valuemax="100" [attr.aria-valuenow]="risk"><span [style.width.%]="risk"></span></span>
                     } @else {
                       <strong [class.gas-alert]="isReadingAlert(reading)">

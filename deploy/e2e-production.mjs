@@ -218,13 +218,13 @@ async function askAssistant(app, open, ask, answerSel, name) {
     await open();
     const before = await app.page.locator(answerSel).count();
     await ask();
-    const thinkingSeen = await app.page.getByText(/L’IA réfléchit/).first().isVisible({ timeout: 3000 }).catch(() => false);
+    const thinkingSeen = await app.page.getByText(/AI is thinking/).first().isVisible({ timeout: 3000 }).catch(() => false);
     // Nouvelle réponse (et non un message déjà présent, comme l'accueil du Front Office).
     await app.page.waitForFunction(([sel, n]) => document.querySelectorAll(sel).length > n,
       [answerSel, before], { timeout: 70000 });
     const answer = (await app.page.locator(answerSel).last().innerText()).trim();
     await shot(app.page, `${name.replace(/\s/g, '-').toLowerCase()}-assistant`);
-    check(`${name} : assistant IA, réponse affichée`, answer.length > 0 && !/Requête refusée|HTTP \d|n’a pas répondu/.test(answer),
+    check(`${name} : assistant IA, réponse affichée`, answer.length > 0 && !/Request rejected|HTTP \d|did not answer/.test(answer),
       `${Date.now() - t0} ms, indicateur d’attente ${thinkingSeen ? 'vu' : 'non vu'} : ${clean(answer).replace(/\s+/g, ' ').slice(0, 160)}`);
   } catch (e) {
     await shot(app.page, `${name.replace(/\s/g, '-').toLowerCase()}-assistant-echec`);
@@ -233,11 +233,11 @@ async function askAssistant(app, open, ask, answerSel, name) {
 }
 await askAssistant(bo,
   async () => { await bo.page.locator('a[href="#ai-assistant"]').first().click(); },
-  async () => { await bo.page.getByRole('button', { name: 'Quelles sont les dernières mesures de la salle 101 ?' }).click(); },
+  async () => { await bo.page.getByRole('button', { name: 'What are the latest temperature, gas and smoke readings for room 101?' }).click(); },
   '.answer-bubble .answer-text', 'Back Office');
 await askAssistant(fo,
   async () => { await fo.page.locator('a[href="/ai-assistant"]').first().click(); await fo.page.waitForURL(/ai-assistant/); },
-  async () => { await fo.page.getByRole('button', { name: /Mesures salle 101/ }).click(); },
+  async () => { await fo.page.getByRole('button', { name: /Room 101 readings/ }).click(); },
   '.msg-assistant .msg-content', 'Front Office');
 
 check('Aucune erreur HTTP API/IAM ni erreur console', problems.length === 0, problems.slice(0, 8).join(' ; ') || 'aucune');

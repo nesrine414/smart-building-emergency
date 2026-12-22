@@ -1,20 +1,20 @@
 ﻿@if (auth.accessDeniedMessage()) {
   <div class="access-denied-banner" role="alert">
     <span>{{ auth.accessDeniedMessage() }}</span>
-    <button type="button" (click)="dismissAccessDenied()">Fermer</button>
+    <button type="button" (click)="dismissAccessDenied()">Close</button>
   </div>
 }
 
 @if (appUpdate.unrecoverable()) {
   <div class="update-banner" role="alert">
-    <span>L'application doit être rechargée (cache hors d'usage). Une nouvelle connexion sera demandée.</span>
-    <button type="button" (click)="appUpdate.reload()">Recharger</button>
+    <span>The application must be reloaded (cache unusable). You will be asked to sign in again.</span>
+    <button type="button" (click)="appUpdate.reload()">Reload</button>
   </div>
 } @else if (appUpdate.updateAvailable()) {
   <div class="update-banner" role="status">
-    <span>Nouvelle version disponible. Le rechargement demandera une nouvelle connexion.</span>
-    <button type="button" (click)="appUpdate.reload()">Recharger</button>
-    <button type="button" (click)="appUpdate.dismiss()">Plus tard</button>
+    <span>New version available. Reloading will ask you to sign in again.</span>
+    <button type="button" (click)="appUpdate.reload()">Reload</button>
+    <button type="button" (click)="appUpdate.dismiss()">Later</button>
   </div>
 }
 

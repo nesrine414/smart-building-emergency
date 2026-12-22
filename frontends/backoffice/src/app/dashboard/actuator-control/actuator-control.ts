@@ -47,33 +47,33 @@ export class ActuatorControlComponent
       id: 'VENTILATION',
       label: 'Ventilation',
       firstAction: 'ON',
-      firstLabel: 'Activer',
+      firstLabel: 'Turn on',
       secondAction: 'OFF',
-      secondLabel: 'Couper'
+      secondLabel: 'Turn off'
     },
     {
       id: 'SIREN',
-      label: 'Sirène',
+      label: 'Siren',
       firstAction: 'ON',
-      firstLabel: 'Activer',
+      firstLabel: 'Turn on',
       secondAction: 'OFF',
-      secondLabel: 'Arrêter'
+      secondLabel: 'Stop'
     },
     {
       id: 'GAS_VALVE',
-      label: 'Vanne de gaz',
+      label: 'Gas valve',
       firstAction: 'OPEN',
-      firstLabel: 'Ouvrir',
+      firstLabel: 'Open',
       secondAction: 'CLOSE',
-      secondLabel: 'Fermer'
+      secondLabel: 'Close'
     },
     {
       id: 'EMERGENCY_EXIT',
-      label: 'Sortie de secours',
+      label: 'Emergency exit',
       firstAction: 'OPEN',
-      firstLabel: 'Ouvrir',
+      firstLabel: 'Open',
       secondAction: 'CLOSE',
-      secondLabel: 'Fermer'
+      secondLabel: 'Close'
     }
   ];
 
@@ -138,7 +138,7 @@ export class ActuatorControlComponent
           ...this.errors,
           [roomId]:
             error?.error?.error ??
-            'Impossible de récupérer les états confirmés.'
+            'Could not retrieve the confirmed states.'
         };
       },
       complete: () => {
@@ -167,11 +167,11 @@ export class ActuatorControlComponent
   getStateLabel(roomId: string, actuator: ActuatorId): string {
     const state = this.getState(roomId, actuator);
 
-    if (!state) return 'Non confirmé';
-    if (state === 'ON') return 'Activé';
-    if (state === 'OFF') return 'Désactivé';
-    if (state === 'OPEN') return 'Ouvert';
-    if (state === 'CLOSE') return 'Fermé';
+    if (!state) return 'Not confirmed';
+    if (state === 'ON') return 'On';
+    if (state === 'OFF') return 'Off';
+    if (state === 'OPEN') return 'Open';
+    if (state === 'CLOSE') return 'Closed';
 
     return state;
   }
@@ -204,7 +204,7 @@ export class ActuatorControlComponent
     if (this.getState(roomId, actuator) === action) {
       this.messages = {
         ...this.messages,
-        [commandKey]: 'Cet état est déjà confirmé.'
+        [commandKey]: 'This state is already confirmed.'
       };
       return;
     }
@@ -213,7 +213,7 @@ export class ActuatorControlComponent
     const actuatorLabel = definition?.label ?? actuator;
 
     const confirmed = window.confirm(
-      `Confirmer la commande "${actionLabel}" pour ${actuatorLabel} dans la salle ${roomId} ?`
+      `Confirm the "${actionLabel}" command for ${actuatorLabel} in room ${roomId}?`
     );
 
     if (!confirmed) {
@@ -227,7 +227,7 @@ export class ActuatorControlComponent
 
     this.messages = {
       ...this.messages,
-      [commandKey]: 'Envoi de la commande...'
+      [commandKey]: 'Sending the command...'
     };
 
     this.pending = {
@@ -241,12 +241,12 @@ export class ActuatorControlComponent
           this.messages = {
             ...this.messages,
             [commandKey]:
-              'Commande envoyée. En attente de confirmation de l’appareil.'
+              'Command sent. Waiting for device confirmation.'
           };
         } else {
           this.messages = {
             ...this.messages,
-            [commandKey]: 'Réponse du serveur reçue.'
+            [commandKey]: 'Server response received.'
           };
         }
       },
@@ -260,7 +260,7 @@ export class ActuatorControlComponent
           ...this.errors,
           [commandKey]:
             error?.error?.error ??
-            'La commande n’a pas pu être envoyée.'
+            'The command could not be sent.'
         };
 
         this.messages = {
@@ -324,7 +324,7 @@ export class ActuatorControlComponent
 
     this.messages = {
       ...this.messages,
-      [commandKey]: `État confirmé par l’appareil : ${this.getStateLabel(data.roomId, actuator)}.`
+      [commandKey]: `State confirmed by the device: ${this.getStateLabel(data.roomId, actuator)}.`
     };
 
     this.errors = {

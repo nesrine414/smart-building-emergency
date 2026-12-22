@@ -34,45 +34,45 @@ test('outils : seules les chaînes non vides sont gardées', () => {
 test('provenance : données vérifiées Java distinguées du LLM et des outils MCP', () => {
   assert.equal(
     describeAiSource({ model: 'java-verified-readings', toolsUsed: ['getRecentReadings'] }),
-    'Données vérifiées MongoDB (java-verified-readings) · outils : getRecentReadings'
+    'Verified MongoDB data (java-verified-readings) · tools: getRecentReadings'
   );
   assert.equal(
     describeAiSource({ model: 'llama3.2:3b', toolsUsed: ['get_active_incidents'] }),
-    'Modèle llama3.2:3b · outils : get_active_incidents'
+    'Model llama3.2:3b · tools: get_active_incidents'
   );
-  assert.equal(describeAiSource({ model: 'llama3.2:3b', toolsUsed: [] }), 'Modèle llama3.2:3b · aucun outil appelé');
-  assert.equal(describeAiSource({}), 'Modèle non indiqué · aucun outil appelé');
+  assert.equal(describeAiSource({ model: 'llama3.2:3b', toolsUsed: [] }), 'Model llama3.2:3b · no tool called');
+  assert.equal(describeAiSource({}), 'Model not specified · no tool called');
 });
 
 test('erreurs : délai dépassé (TimeoutError de RxJS)', () => {
-  assert.match(describeAiError({ name: 'TimeoutError', message: 'Timeout has occurred' }), /n’a pas répondu en 190 s/);
+  assert.match(describeAiError({ name: 'TimeoutError', message: 'Timeout has occurred' }), /did not answer within 190 s/);
 });
 
 test('erreurs : réseau (status 0), session (401), droits (403)', () => {
-  assert.match(describeAiError({ status: 0 }), /connexion réseau/);
-  assert.match(describeAiError({ status: 401 }), /session a expiré/);
-  assert.match(describeAiError({ status: 403 }), /pas autorisé/);
+  assert.match(describeAiError({ status: 0 }), /network connection/);
+  assert.match(describeAiError({ status: 401 }), /session has expired/);
+  assert.match(describeAiError({ status: 403 }), /not allowed/);
 });
 
 test('erreurs : le message du backend est repris (404, 400, 503, 500)', () => {
   assert.equal(describeAiError({ status: 404, error: { error: 'Incident introuvable : x' } }),
-    'Élément introuvable : Incident introuvable : x');
+    'Not found: Incident introuvable : x');
   assert.equal(describeAiError({ status: 400, error: { error: 'question est obligatoire' } }),
-    'Requête refusée : question est obligatoire');
-  assert.match(describeAiError({ status: 503, error: { error: 'Ollama indisponible' } }), /indisponible : Ollama indisponible/);
-  assert.equal(describeAiError({ status: 500 }), 'Le service IA a renvoyé une erreur HTTP 500.');
-  assert.equal(describeAiError({ status: 502, error: '<html>' }), 'Le service IA a renvoyé une erreur HTTP 502.');
+    'Request rejected: question est obligatoire');
+  assert.match(describeAiError({ status: 503, error: { error: 'Ollama indisponible' } }), /unavailable: Ollama indisponible/);
+  assert.equal(describeAiError({ status: 500 }), 'The AI service returned HTTP error 500.');
+  assert.equal(describeAiError({ status: 502, error: '<html>' }), 'The AI service returned HTTP error 502.');
 });
 
 test('erreurs : objet inconnu', () => {
-  assert.match(describeAiError(new Error('x')), /inattendue/);
-  assert.match(describeAiError(undefined), /inattendue/);
+  assert.match(describeAiError(new Error('x')), /Unexpected error/);
+  assert.match(describeAiError(undefined), /Unexpected error/);
 });
 
 test('message d’attente : secondes écoulées, avertissement après 10 s', () => {
-  assert.equal(thinkingMessage(3_400), 'L’IA réfléchit… 3 s');
-  assert.match(thinkingMessage(AI_SLOW_NOTICE_MS + 2_000), /12 s .*jusqu’à 3 minutes/);
-  assert.equal(thinkingMessage(-5), 'L’IA réfléchit… 0 s');
+  assert.equal(thinkingMessage(3_400), 'AI is thinking… 3 s');
+  assert.match(thinkingMessage(AI_SLOW_NOTICE_MS + 2_000), /12 s .*up to 3 minutes/);
+  assert.equal(thinkingMessage(-5), 'AI is thinking… 0 s');
 });
 
 import { roomForQuestion } from '../src/app/core/ai/ai-utils.ts';

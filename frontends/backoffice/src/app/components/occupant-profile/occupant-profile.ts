@@ -54,12 +54,12 @@ export class OccupantProfileComponent implements OnInit {
       !this.profile.floorId.trim() ||
       !this.profile.roomId.trim()
     ) {
-      this.message = 'Veuillez remplir tous les champs.';
+      this.message = 'Please fill in all fields.';
       return;
     }
 
     this.occupantProfileService.saveProfile(this.profile);
-    this.message = 'Profil enregistré avec succès.';
+    this.message = 'Profile saved successfully.';
   }
 
   async sendTestNotification(): Promise<void> {
@@ -67,12 +67,12 @@ export class OccupantProfileComponent implements OnInit {
     this.pushMessage = '';
     try {
       await this.pushService.sendTestNotification();
-      this.pushMessage = 'Notification de test envoyée par le serveur : elle doit s’afficher dans quelques secondes.';
+      this.pushMessage = 'Test notification sent by the server: it should appear within a few seconds.';
     } catch (error) {
       const status = (error as { status?: number })?.status;
       this.pushMessage = status === 404
-        ? 'Abonnement inconnu du serveur : réactivez les alertes.'
-        : error instanceof Error ? error.message : `Envoi impossible${status ? ` (HTTP ${status})` : ''}.`;
+        ? 'Subscription unknown to the server: enable the alerts again.'
+        : error instanceof Error ? error.message : `Could not send${status ? ` (HTTP ${status})` : ''}.`;
     } finally {
       this.pushLoading = false;
     }
@@ -85,13 +85,13 @@ export class OccupantProfileComponent implements OnInit {
     try {
       await this.pushService.enableNotifications();
       this.pushEnabled = true;
-      this.pushMessage = 'Notifications activées avec succès !';
+      this.pushMessage = 'Notifications enabled successfully!';
     } catch (error) {
       console.error('Erreur notifications Push :', error);
       this.pushMessage =
         error instanceof Error
           ? error.message
-          : 'Impossible d’activer les notifications.';
+          : 'Could not enable notifications.';
     } finally {
       this.pushLoading = false;
     }

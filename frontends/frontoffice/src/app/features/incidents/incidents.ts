@@ -42,18 +42,18 @@ export class Incidents {
   }
 
   getTimeAgo(dateValue?: string | number): string {
-    if (dateValue === undefined) return 'Date inconnue';
+    if (dateValue === undefined) return 'Unknown date';
 
     const diff = Date.now() - new Date(dateValue).getTime();
-    if (!Number.isFinite(diff)) return 'Date inconnue';
+    if (!Number.isFinite(diff)) return 'Unknown date';
 
     const minutes = Math.max(0, Math.floor(diff / 60000));
-    if (minutes < 1) return 'À l’instant';
-    if (minutes < 60) return `Il y a ${minutes} min`;
+    if (minutes < 1) return 'Just now';
+    if (minutes < 60) return `${minutes} min ago`;
 
     const hours = Math.floor(minutes / 60);
-    if (hours < 24) return `Il y a ${hours} h`;
+    if (hours < 24) return `${hours} h ago`;
 
-    return `Il y a ${Math.floor(hours / 24)} j`;
+    return `${Math.floor(hours / 24)} d ago`;
   }
 }

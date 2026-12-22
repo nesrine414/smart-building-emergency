@@ -8,14 +8,14 @@
 
       <div class="header-text">
         <div class="eyebrow">SAFE BUILDING · INTELLIGENCE</div>
-        <h1>Assistant intelligent</h1>
-        <p>Votre assistant dédié à la sécurité de votre bâtiment</p>
+        <h1>Smart assistant</h1>
+        <p>Your dedicated assistant for your building’s safety</p>
       </div>
     </div>
 
     <div class="assistant-status">
       <span class="status-dot"></span>
-      Assistant disponible
+      Assistant available
     </div>
   </header>
 
@@ -24,22 +24,22 @@
     <div class="context-icon">📍</div>
 
     <div class="context-content">
-      <span class="context-label">CONTEXTE DE LOCALISATION</span>
+      <span class="context-label">LOCATION CONTEXT</span>
       <strong>
-        Salle associée :
-        {{ currentRoomId() || 'Non renseignée' }}
+        Assigned room:
+        {{ currentRoomId() || 'Not set' }}
       </strong>
 
       @if (!currentRoomId()) {
         <span class="context-hint">
-          Configurez votre bâtiment, étage et salle dans votre profil
-          pour obtenir des réponses contextualisées.
+          Set your building, floor and room in your profile
+          to get context-aware answers.
         </span>
       }
     </div>
 
     <span class="context-badge">
-      {{ currentRoomId() ? 'Connectée' : 'À configurer' }}
+      {{ currentRoomId() ? 'Linked' : 'To configure' }}
     </span>
   </section>
 
@@ -47,10 +47,10 @@
   <section class="quick-actions-section">
     <div class="section-heading">
       <div>
-        <span class="section-eyebrow">DÉMARRER UNE CONVERSATION</span>
-        <h2>Comment puis-je vous aider ?</h2>
+        <span class="section-eyebrow">START A CONVERSATION</span>
+        <h2>How can I help you?</h2>
       </div>
-      <span class="suggestion-count">Suggestions rapides</span>
+      <span class="suggestion-count">Quick suggestions</span>
     </div>
 
     <div class="quick-actions">
@@ -69,7 +69,7 @@
 
     @if (openIncidents().length > 0) {
       <div class="incident-explain">
-        <span class="section-eyebrow">POURQUOI CET INCIDENT ?</span>
+        <span class="section-eyebrow">WHY THIS INCIDENT?</span>
         <div class="quick-actions">
           @for (incident of openIncidents(); track incident.id) {
             <button
@@ -79,7 +79,7 @@
               [disabled]="isTyping()"
             >
               <span class="quick-action-arrow">?</span>
-              {{ incident.type }} · salle {{ incident.roomId }} · {{ incident.status }}
+              {{ incident.type }} · room {{ incident.roomId }} · {{ incident.status }}
             </button>
           }
         </div>
@@ -96,13 +96,13 @@
 
         <div>
           <h2>Conversation</h2>
-          <span>Assistant IA SafeBuilding</span>
+          <span>SafeBuilding AI assistant</span>
         </div>
       </div>
 
       <div class="secure-indicator">
         <span></span>
-        Assistance intelligente
+        Smart assistance
       </div>
     </div>
 
@@ -112,13 +112,13 @@
         <div class="chat-message" [class]="'msg-' + message.role">
 
           <div class="msg-avatar">
-            {{ message.role === 'assistant' ? 'IA' : 'VO' }}
+            {{ message.role === 'assistant' ? 'AI' : 'YOU' }}
           </div>
 
           <div class="message-wrapper">
 
             <div class="message-author">
-              {{ message.role === 'assistant' ? 'SafeBuilding AI' : 'Vous' }}
+              {{ message.role === 'assistant' ? 'SafeBuilding AI' : 'You' }}
             </div>
 
             <div class="msg-bubble">
@@ -132,25 +132,25 @@
 
                 <div class="msg-metadata">
                   @if (message.source) {
-                    <span>Source : {{ message.source }}</span>
+                    <span>Source: {{ message.source }}</span>
                   }
 
                   @if (message.latencyMs !== undefined) {
-                    <span>Latence : {{ message.latencyMs }} ms</span>
+                    <span>Latency: {{ message.latencyMs }} ms</span>
                   }
                 </div>
 
 
                 <div class="message-disclaimer">
                   <span>⚠</span>
-                  Réponse générée par une IA. Suivez toujours les alarmes,
-                  les consignes officielles et les procédures d'évacuation.
+                  AI-generated answer. Always follow the alarms,
+                  the official instructions and the evacuation procedures.
                 </div>
 
                 <div class="feedback-row">
                   @if (!message.vote) {
                     <span class="feedback-question">
-                      Cette réponse vous a-t-elle aidé ?
+                      Was this answer helpful?
                     </span>
 
                     <button
@@ -159,7 +159,7 @@
                       (click)="submitFeedback(message, 'UP')"
                       [disabled]="feedbackBusy() !== null"
                     >
-                      👍 Utile
+                      👍 Helpful
                     </button>
 
                     <button
@@ -168,12 +168,12 @@
                       (click)="showNegativeFeedback(message.id)"
                       [disabled]="feedbackBusy() !== null"
                     >
-                      👎 Pas utile
+                      👎 Not helpful
                     </button>
                   } @else {
                     <span class="feedback-success">
-                      ✓ Évaluation enregistrée :
-                      {{ message.vote === 'UP' ? 'Utile' : 'Pas utile' }}
+                      ✓ Feedback saved:
+                      {{ message.vote === 'UP' ? 'Helpful' : 'Not helpful' }}
                     </span>
                   }
                 </div>
@@ -181,14 +181,14 @@
                 @if (message.feedbackChoice === 'DOWN' && !message.vote) {
                   <div class="feedback-comment">
                     <label [for]="'comment-' + message.id">
-                      Commentaire facultatif
+                      Optional comment
                     </label>
 
                     <textarea
                       [id]="'comment-' + message.id"
                       rows="3"
                       maxlength="1000"
-                      placeholder="Expliquez pourquoi cette réponse est incorrecte..."
+                      placeholder="Explain why this answer is wrong..."
                       [value]="message.feedbackComment ?? ''"
                       (input)="setFeedbackComment(message.id, $any($event.target).value)"
                     ></textarea>
@@ -200,8 +200,8 @@
                       [disabled]="feedbackBusy() !== null"
                     >
                       {{ feedbackBusy() === message.id
-                        ? 'Enregistrement...'
-                        : 'Envoyer mon évaluation' }}
+                        ? 'Saving...'
+                        : 'Send my feedback' }}
                     </button>
                   </div>
                 }
@@ -219,7 +219,7 @@
 
       @if (isTyping()) {
         <div class="chat-message msg-assistant">
-          <div class="msg-avatar">IA</div>
+          <div class="msg-avatar">AI</div>
 
           <div class="message-wrapper">
             <div class="message-author">SafeBuilding AI</div>
@@ -229,7 +229,7 @@
               <span class="dot"></span>
               <span class="dot"></span>
               <span class="dot"></span>
-              <button type="button" class="typing-cancel" (click)="cancel()">Annuler</button>
+              <button type="button" class="typing-cancel" (click)="cancel()">Cancel</button>
             </div>
           </div>
         </div>
@@ -244,16 +244,16 @@
 
         <input
           type="text"
-          placeholder="Posez votre question sur la sécurité du bâtiment..."
+          placeholder="Ask your question about building safety..."
           [ngModel]="userInput()"
           (ngModelChange)="userInput.set($event)"
           (keydown.enter)="sendMessage()"
           class="chat-input"
           [disabled]="isTyping()"
-          aria-label="Votre question à l'assistant"
+          aria-label="Your question to the assistant"
         />
 
-        <span class="input-hint">Entrée ↵</span>
+        <span class="input-hint">Enter ↵</span>
       </div>
 
       <button
@@ -261,16 +261,16 @@
         class="send-btn"
         (click)="sendMessage()"
         [disabled]="!userInput().trim() || isTyping()"
-        aria-label="Envoyer la question"
+        aria-label="Send the question"
       >
-        <span>Envoyer</span>
+        <span>Send</span>
         <span class="send-icon">➤</span>
       </button>
     </div>
 
     <div class="input-footer">
-      <span>✦ Propulsé par l'intelligence artificielle</span>
-      <span>Ne partagez pas d'informations sensibles.</span>
+      <span>✦ Powered by artificial intelligence</span>
+      <span>Do not share sensitive information.</span>
     </div>
 
   </section>
@@ -279,8 +279,8 @@
   <footer class="ai-disclaimer">
     <span class="disclaimer-icon">🛡️</span>
     <p>
-      L'assistant IA est une aide à la décision. Il ne remplace jamais
-      les procédures officielles, les alarmes ni les consignes des secours.
+      The AI assistant is a decision-support tool. It never replaces
+      official procedures, alarms or instructions from emergency services.
     </p>
   </footer>
 

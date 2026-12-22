@@ -33,7 +33,7 @@ export interface AiErrorLike {
 }
 
 export const EMPTY_ANSWER_MESSAGE =
-  'Le service IA n’a renvoyé aucune réponse exploitable. Reformulez la question ou réessayez.';
+  'The AI service returned no usable answer. Rephrase the question or try again.';
 
 /** Texte de la réponse, ou null si la réponse est vide (jamais de réponse inventée). */
 export function answerText(response: AiAnswerLike | null | undefined): string | null {
@@ -54,12 +54,12 @@ export function toolsOf(response: AiAnswerLike | null | undefined): string[] {
 export function describeAiSource(response: AiAnswerLike | null | undefined): string {
   const model = typeof response?.model === 'string' && response.model ? response.model : '';
   const tools = toolsOf(response);
-  const toolText = tools.length ? ` · outils : ${tools.join(', ')}` : ' · aucun outil appelé';
+  const toolText = tools.length ? ` · tools: ${tools.join(', ')}` : ' · no tool called';
 
   if (model.startsWith('java-verified')) {
-    return `Données vérifiées MongoDB (${model})${toolText}`;
+    return `Verified MongoDB data (${model})${toolText}`;
   }
-  return `${model ? `Modèle ${model}` : 'Modèle non indiqué'}${toolText}`;
+  return `${model ? `Model ${model}` : 'Model not specified'}${toolText}`;
 }
 
 function bodyMessage(body: unknown): string | null {
@@ -72,37 +72,37 @@ function bodyMessage(body: unknown): string | null {
   return null;
 }
 
-/** Message d'erreur en français, distinct pour : délai dépassé, réseau, session, droits, 404, 503, autres. */
+/** Message d'erreur (affiché en anglais), distinct pour : délai dépassé, réseau, session, droits, 404, 503, autres. */
 export function describeAiError(error: unknown): string {
   const e = (typeof error === 'object' && error !== null ? error : {}) as AiErrorLike;
 
   if (e.name === 'TimeoutError') {
-    return `Le service IA n’a pas répondu en ${Math.round(AI_TIMEOUT_MS / 1000)} s (modèle local surchargé). ` +
-      'Réessayez dans un instant ou posez une question plus courte.';
+    return `The AI service did not answer within ${Math.round(AI_TIMEOUT_MS / 1000)} s (model overloaded). ` +
+      'Try again in a moment or ask a shorter question.';
   }
 
   if (typeof e.status !== 'number') {
-    return 'Erreur inattendue pendant l’échange avec le service IA.';
+    return 'Unexpected error while talking to the AI service.';
   }
 
   const detail = bodyMessage(e.error);
   switch (e.status) {
     case 0:
-      return 'Impossible de joindre le service IA : vérifiez la connexion réseau.';
+      return 'Cannot reach the AI service: check your network connection.';
     case 401:
-      return 'Votre session a expiré. Reconnectez-vous pour utiliser l’assistant.';
+      return 'Your session has expired. Sign in again to use the assistant.';
     case 403:
-      return 'Votre compte n’est pas autorisé à consulter cette information.';
+      return 'Your account is not allowed to view this information.';
     case 404:
-      return detail ? `Élément introuvable : ${detail}` : 'Élément introuvable.';
+      return detail ? `Not found: ${detail}` : 'Not found.';
     case 400:
-      return detail ? `Requête refusée : ${detail}` : 'Requête refusée par le service IA.';
+      return detail ? `Request rejected: ${detail}` : 'Request rejected by the AI service.';
     case 503:
-      return detail ? `Service IA momentanément indisponible : ${detail}` : 'Service IA momentanément indisponible.';
+      return detail ? `AI service temporarily unavailable: ${detail}` : 'AI service temporarily unavailable.';
     default:
       return detail
-        ? `Le service IA a renvoyé une erreur HTTP ${e.status} : ${detail}`
-        : `Le service IA a renvoyé une erreur HTTP ${e.status}.`;
+        ? `The AI service returned HTTP error ${e.status}: ${detail}`
+        : `The AI service returned HTTP error ${e.status}.`;
   }
 }
 
@@ -110,8 +110,8 @@ export function describeAiError(error: unknown): string {
 export function thinkingMessage(elapsedMs: number): string {
   const seconds = Math.max(0, Math.floor(elapsedMs / 1000));
   return elapsedMs >= AI_SLOW_NOTICE_MS
-    ? `L’IA réfléchit… ${seconds} s (le modèle hébergé sur AWS peut mettre jusqu’à 3 minutes ; « Annuler » reste possible).`
-    : `L’IA réfléchit… ${seconds} s`;
+    ? `AI is thinking… ${seconds} s (the model hosted on AWS can take up to 3 minutes; you can still press “Cancel”).`
+    : `AI is thinking… ${seconds} s`;
 }
 
 /** Salle citée dans la question (« salle 201 », « room-201 »), reconnue comme le fait le backend (AiService). */

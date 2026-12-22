@@ -2,25 +2,25 @@
   <div class="ai-heading">
     <div>
       <span class="ai-eyebrow">AI ASSISTANT</span>
-      <h2>Assistant IA d'urgence</h2>
-      <p>Posez une question sur la sécurité du bâtiment ou demandez une analyse d'incident.</p>
+      <h2>Emergency AI assistant</h2>
+      <p>Ask a question about building safety or request an incident analysis.</p>
     </div>
-    <span class="ai-local-badge">Ollama · serveur AWS</span>
+    <span class="ai-local-badge">Ollama · AWS server</span>
   </div>
 
   <div class="ai-grid">
     <section class="ai-card chat-card">
-      <h3>Conversation avec l'IA</h3>
+      <h3>Conversation with the AI</h3>
 
       <div class="incident-explain">
-        <label for="incidentChoice">Expliquer un incident</label>
+        <label for="incidentChoice">Explain an incident</label>
         <div class="incident-action">
           <select
             id="incidentChoice"
             [(ngModel)]="selectedIncidentId"
             name="selectedIncidentId"
           >
-            <option value="">Choisir un incident</option>
+            <option value="">Choose an incident</option>
             @for (incident of incidents; track incident.id) {
               <option [value]="incident.id">
                 {{ incident.type }} — {{ incident.roomId || incident.id }}
@@ -35,7 +35,7 @@
             (click)="explainSelectedIncident()"
             [disabled]="sending || !selectedIncidentId"
           >
-            Expliquer avec l'IA
+            Explain with AI
           </button>
         </div>
       </div>
@@ -44,34 +44,34 @@
         @if (messages.length === 0) {
           <div class="chat-empty">
             <div class="chat-empty-icon">AI</div>
-            <p>Bonjour ! Je peux vous aider à comprendre les incidents et les risques du bâtiment.</p>
+            <p>Hello! I can help you understand the building’s incidents and risks.</p>
           </div>
         }
 
         @for (message of messages; track $index) {
           <article class="chat-message">
             <div class="question-bubble">
-              <strong>Votre demande</strong>
+              <strong>Your request</strong>
               <p>{{ message.question }}</p>
             </div>
 
             <div class="answer-bubble">
-              <strong>Réponse de l'assistant</strong>
+              <strong>Assistant answer</strong>
               <p class="answer-text" [class.answer-empty]="message.empty">{{ message.answer }}</p>
 
               <div class="answer-metadata">
-                <span>Source : {{ message.source }}</span>
-                <span>Latence : {{ message.latencyMs }} ms</span>
+                <span>Source: {{ message.source }}</span>
+                <span>Latency: {{ message.latencyMs }} ms</span>
               </div>
 
               @if (message.interactionId) {
               <div class="feedback-area">
-                <strong>Cette réponse vous a-t-elle aidé ?</strong>
+                <strong>Was this answer helpful?</strong>
 
                 <textarea
                   [(ngModel)]="message.comment"
                   [name]="'comment-' + message.interactionId"
-                  placeholder="Commentaire facultatif..."
+                  placeholder="Optional comment..."
                   rows="2"
                   [disabled]="!!message.vote || message.feedbackSending"
                 ></textarea>
@@ -82,14 +82,14 @@
                     (click)="submitFeedback(message, 'UP')"
                     [disabled]="!!message.vote || message.feedbackSending"
                   >
-                    👍 Utile
+                    👍 Helpful
                   </button>
                   <button
                     type="button"
                     (click)="submitFeedback(message, 'DOWN')"
                     [disabled]="!!message.vote || message.feedbackSending"
                   >
-                    👎 Pas utile
+                    👎 Not helpful
                   </button>
                 </div>
 
@@ -112,7 +112,7 @@
             <strong>{{ pendingPrompt }}</strong>
             <p>{{ thinking }}</p>
           </div>
-          <button type="button" class="secondary-button" (click)="cancel()">Annuler</button>
+          <button type="button" class="secondary-button" (click)="cancel()">Cancel</button>
         </div>
       }
 
@@ -123,28 +123,28 @@
       }
 
       <form class="question-form" (ngSubmit)="ask()">
-        <label for="roomId">Salle concernée (facultatif)</label>
+        <label for="roomId">Room (optional)</label>
         <input
           id="roomId"
           type="text"
           [(ngModel)]="roomId"
           name="roomId"
-          placeholder="Exemple : 101 (salles 101, 201, 301)"
+          placeholder="Example: 101 (rooms 101, 201, 301)"
         />
 
-        <div class="quick-questions" aria-label="Questions de démonstration">
+        <div class="quick-questions" aria-label="Demo questions">
           @for (quick of quickQuestions; track quick) {
             <button type="button" (click)="askQuick(quick)" [disabled]="sending">{{ quick }}</button>
           }
         </div>
 
-        <label for="aiQuestion">Votre question</label>
+        <label for="aiQuestion">Your question</label>
         <textarea
           id="aiQuestion"
           [(ngModel)]="question"
           name="question"
           rows="3"
-          placeholder="Exemple : Quelles mesures prendre en cas de fuite de gaz ?"
+          placeholder="Example: What should I do in case of a gas leak?"
           required
         ></textarea>
 
@@ -153,7 +153,7 @@
           class="send-button"
           [disabled]="sending || !question.trim()"
         >
-          {{ sending ? 'Analyse en cours...' : 'Envoyer à l’assistant IA' }}
+          {{ sending ? 'Analyzing...' : 'Send to the AI assistant' }}
         </button>
       </form>
     </section>
@@ -162,7 +162,7 @@
       <div class="monitoring-heading">
         <div>
           <span class="ai-eyebrow">LLM OPERATIONS</span>
-          <h3>Suivi LLMOps</h3>
+          <h3>LLMOps monitoring</h3>
         </div>
         <button
           type="button"
@@ -170,7 +170,7 @@
           (click)="refreshMonitoring()"
           [disabled]="monitoringLoading"
         >
-          {{ monitoringLoading ? 'Chargement...' : 'Actualiser' }}
+          {{ monitoringLoading ? 'Loading...' : 'Refresh' }}
         </button>
       </div>
 
@@ -185,43 +185,43 @@
             <strong>{{ data.count }}</strong>
           </article>
           <article>
-            <span>Réussies</span>
+            <span>Successful</span>
             <strong>{{ data.successfulCount }}</strong>
           </article>
           <article>
-            <span>Erreurs</span>
+            <span>Errors</span>
             <strong>{{ data.errors }}</strong>
           </article>
           <article>
-            <span>Latence moyenne</span>
+            <span>Average latency</span>
             <strong>{{ data.avgLatencyMs }} ms</strong>
           </article>
           <article>
-            <span>Votes positifs</span>
+            <span>Upvotes</span>
             <strong>{{ data.upVotes }}</strong>
           </article>
           <article>
-            <span>Votes négatifs</span>
+            <span>Downvotes</span>
             <strong>{{ data.downVotes }}</strong>
           </article>
           <article>
-            <span>Tokens entrants</span>
+            <span>Input tokens</span>
             <strong>{{ data.totalInputTokens }}</strong>
           </article>
           <article>
-            <span>Tokens sortants</span>
+            <span>Output tokens</span>
             <strong>{{ data.totalOutputTokens }}</strong>
           </article>
         </div>
       }
 
       <div class="interaction-heading">
-        <h4>Dernières interactions</h4>
-        <span>{{ interactions.length }} affichées</span>
+        <h4>Latest interactions</h4>
+        <span>{{ interactions.length }} shown</span>
       </div>
 
       @if (interactions.length === 0 && !monitoringLoading) {
-        <p class="empty-interactions">Aucune interaction enregistrée.</p>
+        <p class="empty-interactions">No interaction recorded.</p>
       }
 
       <div class="interaction-list">
@@ -246,14 +246,14 @@
               <span>{{ item.timestamp | date:'dd/MM/yyyy HH:mm' }}</span>
               @if (item.vote) {
                 <span class="interaction-vote">
-                  Évaluation : {{ item.vote }}
+                  Feedback: {{ item.vote }}
                 </span>
               }
             </div>
 
             @if (item.comment) {
               <p class="interaction-comment">
-                Commentaire : {{ item.comment }}
+                Comment: {{ item.comment }}
               </p>
             }
           </article>
@@ -263,7 +263,7 @@
   </div>
 
   <p class="ai-warning">
-    Attention : les réponses de l'assistant IA sont des aides à la décision.
-    Elles ne remplacent jamais les procédures officielles d'évacuation et de sécurité.
+    Warning: AI assistant answers are decision support only.
+    They never replace official evacuation and safety procedures.
   </p>
 </section>

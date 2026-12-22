@@ -23,16 +23,16 @@ import { describeLoginError } from '../../core/auth/oidc-utils';
 
         @if (isProcessing()) {
           <p role="status">
-            Validation de votre authentification en cours...
+            Validating your sign-in...
           </p>
         } @else {
           <div role="alert">
-            <h2>Connexion impossible</h2>
+            <h2>Sign-in failed</h2>
             <p>{{ errorMessage() }}</p>
           </div>
 
           <button type="button" (click)="returnToLogin()">
-            Retour à la connexion
+            Back to sign-in
           </button>
         }
       </section>
@@ -93,14 +93,14 @@ export class CallbackComponent implements OnInit {
 
     if (providerError) {
       this.fail(
-        'Le serveur IAM a refusé ou interrompu la connexion.'
+        'The IAM server refused or interrupted the sign-in.'
       );
       return;
     }
 
     if (!code || !state) {
       this.fail(
-        'La réponse d’authentification est incomplète.'
+        'The authentication response is incomplete.'
       );
       return;
     }

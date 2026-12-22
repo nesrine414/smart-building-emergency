@@ -146,9 +146,9 @@
           @if (risk !== null) {
             <!-- Score ML (0-100 %) : aide à la décision, affichée comme un indicateur, jamais comme une alerte. -->
             <div class="reading-value">
-              {{ risk }}<span class="reading-unit"> % (score ML)</span>
+              {{ risk }}<span class="reading-unit"> % (ML score)</span>
             </div>
-            <div class="risk-gauge" role="meter" aria-label="Score de risque ML" aria-valuemin="0"
+            <div class="risk-gauge" role="meter" aria-label="ML risk score" aria-valuemin="0"
                  aria-valuemax="100" [attr.aria-valuenow]="risk">
               <span [style.width.%]="risk"></span>
             </div>

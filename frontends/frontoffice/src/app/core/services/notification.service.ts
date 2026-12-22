@@ -33,9 +33,9 @@ export class NotificationService {
 
         const message = [
           incident.description,
-          location ? `Emplacement : ${location}` : '',
+          location ? `Location: ${location}` : '',
           incident.recommendation
-            ? `Consigne : ${incident.recommendation}`
+            ? `Instruction: ${incident.recommendation}`
             : ''
         ].filter(Boolean).join(' | ');
 

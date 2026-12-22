@@ -302,7 +302,7 @@ export class AuthService {
   }
 
   notifyAccessDenied(): void {
-    this.forbiddenMessage.set('Acces reserve aux administrateurs.');
+    this.forbiddenMessage.set('Access restricted to administrators.');
   }
 
   clearAccessDenied(): void {

@@ -206,7 +206,7 @@ export class Dashboard implements AfterViewInit, OnDestroy {
       },
       error: error => {
         console.error('Erreur de chargement du bâtiment :', error?.status ?? error);
-        this.buildingError = 'Impossible de charger le bâtiment.';
+        this.buildingError = 'Could not load the building.';
       }
     });
   }
@@ -408,7 +408,7 @@ export class Dashboard implements AfterViewInit, OnDestroy {
       },
       error: error => {
         console.error('Erreur de chargement des incidents :', error);
-        this.incidentError = 'Impossible de charger les incidents.';
+        this.incidentError = 'Could not load the incidents.';
       }
     });
   }
@@ -432,11 +432,11 @@ export class Dashboard implements AfterViewInit, OnDestroy {
 
     try {
       const title = incident.type === 'GAS_LEAK'
-        ? 'Nouvelle fuite de gaz'
-        : 'Nouvel incident incendie';
+        ? 'New gas leak'
+        : 'New fire incident';
 
       const notification = new Notification(title, {
-        body: `${incident.description}\nGravité : ${incident.severity}`,
+        body: `${incident.description}\nSeverity: ${incident.severity}`,
         icon: '/favicon.ico',
         tag: `incident-${incident.id}`,
         requireInteraction: true
@@ -796,7 +796,7 @@ export class Dashboard implements AfterViewInit, OnDestroy {
       next: () => this.loadIncidents(),
       error: error => {
         console.error("Erreur lors de l'acquittement :", error);
-        this.incidentError = "Impossible d'acquitter cet incident.";
+        this.incidentError = 'Could not acknowledge this incident.';
       }
     });
   }
@@ -806,7 +806,7 @@ export class Dashboard implements AfterViewInit, OnDestroy {
       next: () => this.loadIncidents(),
       error: error => {
         console.error('Erreur lors de la résolution :', error);
-        this.incidentError = 'Impossible de résoudre cet incident.';
+        this.incidentError = 'Could not resolve this incident.';
       }
     });
   }

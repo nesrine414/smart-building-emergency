@@ -132,7 +132,7 @@ export class Profile {
 
     if (!this.selectedBuildingId() || floor === null || !this.selectedRoomId()) {
       this.locationError.set(
-        'Sélectionnez un bâtiment, un étage et une salle avant de continuer.'
+        'Select a building, a floor and a room before continuing.'
       );
       return;
     }

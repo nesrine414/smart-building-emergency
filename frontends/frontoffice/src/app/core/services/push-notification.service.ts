@@ -66,7 +66,7 @@ export class PushNotificationService {
 
     if (!this.isSupported) {
       this.errorMessage.set(
-        'Les notifications nécessitent le build de production et le Service Worker actif.'
+        'Notifications require the production build and an active Service Worker.'
       );
       return;
     }
@@ -77,7 +77,7 @@ export class PushNotificationService {
       !Number.isInteger(location.floor)
     ) {
       this.errorMessage.set(
-        'Sélectionnez un bâtiment, un étage et une salle.'
+        'Select a building, a floor and a room.'
       );
       return;
     }
@@ -88,7 +88,7 @@ export class PushNotificationService {
       !('PushManager' in window)
     ) {
       this.errorMessage.set(
-        'Ce navigateur ne prend pas en charge les notifications Push.'
+        'This browser does not support Push notifications.'
       );
       return;
     }
@@ -104,7 +104,7 @@ export class PushNotificationService {
 
       if (permission !== 'granted') {
         throw new Error(
-          'Permission refusée. Autorisez les notifications dans les paramètres du navigateur.'
+          'Permission denied. Allow notifications in your browser settings.'
         );
       }
 
@@ -117,7 +117,7 @@ export class PushNotificationService {
       const publicKey = keyResponse.publicKey?.trim();
 
       if (!publicKey) {
-        throw new Error('La clé publique VAPID est vide côté serveur.');
+        throw new Error('The server VAPID public key is empty.');
       }
 
       const existing = await firstValueFrom(
@@ -137,7 +137,7 @@ export class PushNotificationService {
         await this.register(subscription, location);
       }
       this.successMessage.set(
-        'Notifications activées pour la salle sélectionnée.'
+        'Notifications enabled for the selected room.'
       );
     } catch (error) {
       console.error('Activation Push impossible.', error);
@@ -148,13 +148,13 @@ export class PushNotificationService {
         this.errorMessage.set(
           typeof apiMessage === 'string'
             ? apiMessage
-            : `Erreur API HTTP ${error.status}. Vérifiez votre session et le serveur.`
+            : `API error HTTP ${error.status}. Check your session and the server.`
         );
       } else {
         this.errorMessage.set(
           error instanceof Error
             ? error.message
-            : 'Erreur pendant l’activation des notifications.'
+            : 'Error while enabling notifications.'
         );
       }
     } finally {
@@ -191,7 +191,7 @@ export class PushNotificationService {
       if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && location) {
         try {
           await this.replaceSubscription(subscription, publicKey, location);
-          this.successMessage.set('Notifications réactivées automatiquement (clé du serveur renouvelée).');
+          this.successMessage.set('Notifications re-enabled automatically (server key renewed).');
           return;
         } catch (error) {
           console.warn('Réabonnement Push automatique impossible.', error);
@@ -201,7 +201,7 @@ export class PushNotificationService {
       localStorage.removeItem(this.storageKey);
       this.isSubscribed.set(false);
       this.errorMessage.set(
-        'Les notifications doivent être réactivées : la clé de notification du serveur a été renouvelée.'
+        'Notifications must be re-enabled: the server notification key was renewed.'
       );
     } finally {
       this.keySyncRunning = false;
@@ -277,17 +277,17 @@ export class PushNotificationService {
     try {
       const subscription = await firstValueFrom(this.swPush.subscription.pipe(take(1)));
       if (!subscription) {
-        this.errorMessage.set('Aucun abonnement Push sur ce navigateur : activez d’abord les notifications.');
+        this.errorMessage.set('No Push subscription in this browser: enable notifications first.');
         return;
       }
       await firstValueFrom(this.http.post(`${this.pushUrl}/test`, { endpoint: subscription.endpoint }));
-      this.successMessage.set('Notification de test envoyée par le serveur : elle doit s’afficher dans quelques secondes.');
+      this.successMessage.set('Test notification sent by the server: it should appear within a few seconds.');
     } catch (error: unknown) {
       const status = error instanceof HttpErrorResponse ? error.status : 0;
       this.errorMessage.set(
         status === 404
-          ? 'Abonnement inconnu du serveur : désactivez puis réactivez les notifications.'
-          : `Envoi de la notification de test impossible${status ? ` (HTTP ${status})` : ''}.`
+          ? 'Subscription unknown to the server: disable and re-enable notifications.'
+          : `Could not send the test notification${status ? ` (HTTP ${status})` : ''}.`
       );
     } finally {
       this.isBusy.set(false);
@@ -299,7 +299,7 @@ export class PushNotificationService {
     this.successMessage.set(null);
 
     if (!this.isSupported) {
-      this.errorMessage.set('Service Worker Push non actif.');
+      this.errorMessage.set('Push Service Worker not active.');
       return;
     }
 
@@ -328,14 +328,14 @@ export class PushNotificationService {
       localStorage.removeItem(this.storageKey);
       localStorage.removeItem(this.locationKey);
       this.isSubscribed.set(false);
-      this.successMessage.set('Notifications désactivées sur ce navigateur.');
+      this.successMessage.set('Notifications disabled in this browser.');
     } catch (error) {
       console.error('Désactivation Push impossible.', error);
 
       this.errorMessage.set(
         error instanceof Error
           ? error.message
-          : 'Impossible de désactiver les notifications.'
+          : 'Could not disable notifications.'
       );
     } finally {
       this.isBusy.set(false);
